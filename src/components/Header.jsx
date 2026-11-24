@@ -179,16 +179,16 @@ export const Header = ({
       <div className="flex items-center gap-2.5 lg:gap-3.5 min-w-0">
         <div
           onClick={() => navigate('/')}
-          className="flex items-center gap-2 cursor-pointer shrink-0"
+          className="flex items-center gap-2 cursor-pointer min-w-0 shrink sm:shrink-0"
         >
           <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FB923C] to-[#EA580C] text-white flex items-center justify-center font-display font-bold text-xs tracking-tight shrink-0 shadow-xs">
             <Waves className="w-5 h-5" />
           </div>
-          <div className="whitespace-nowrap">
-            <div className="font-display font-bold text-sm tracking-tight text-[#0B1C30] leading-tight">
+          <div className="min-w-0 whitespace-nowrap">
+            <div className="font-display font-bold text-xs sm:text-sm tracking-tight text-[#0B1C30] leading-tight truncate">
               ShrimpMate
             </div>
-            <div className="text-[10px] font-bold tracking-wider text-[#EA580C]">
+            <div className="hidden sm:block text-[10px] font-bold tracking-wider text-[#EA580C]">
               Hệ điều hành trại tôm
             </div>
           </div>
@@ -260,15 +260,17 @@ export const Header = ({
       </div>
 
       {/* Right: Sync + Notifications + User Profile + E-Stop */}
-      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         {/* Sync Button */}
         <button
           onClick={onSync}
           title="Đồng bộ dữ liệu thực tế từ máy chủ"
-          className="flex items-center gap-1.5 h-9 px-3 rounded-xl bg-[#F8F9FF] hover:bg-[#EFF4FF] text-[#0B1C30] border border-slate-200 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
+          className="flex items-center gap-1.5 h-9 px-2 sm:px-3 rounded-xl bg-[#F8F9FF] hover:bg-[#EFF4FF] text-[#0B1C30] border border-slate-200 text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0"
         >
           <RotateCw className={`w-3.5 h-3.5 text-[#006398] ${isSyncing ? 'animate-spin text-[#EA580C]' : ''}`} />
-          <SystemClock />
+          <span className="hidden md:inline">
+            <SystemClock />
+          </span>
           <span className="hidden sm:inline text-slate-600">Đồng bộ</span>
         </button>
 
@@ -415,7 +417,7 @@ export const Header = ({
         <div className="relative" ref={dropdownRef}>
           <button
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-            className="flex items-center gap-2 pl-2 pr-2 py-1 rounded-xl hover:bg-[#F8F9FF] border border-transparent hover:border-slate-200 transition cursor-pointer"
+            className="flex items-center gap-2 p-0.5 sm:px-2 sm:py-1 rounded-xl hover:bg-[#F8F9FF] border border-transparent hover:border-slate-200 transition cursor-pointer"
           >
             <div className="hidden md:block text-right">
               <div className="text-xs font-bold text-[#0B1C30] leading-tight truncate max-w-[140px]">
@@ -430,7 +432,7 @@ export const Header = ({
               {initialChar}
             </div>
 
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            <ChevronDown className="hidden sm:block w-3.5 h-3.5 text-slate-400" />
           </button>
 
           {isDropdownOpen && (
@@ -497,11 +499,12 @@ export const Header = ({
         <button
           onClick={onEmergencyStop}
           disabled={ponds.length === 0}
-          className="h-9 px-3.5 rounded-xl bg-[#BA1A1A] hover:bg-[#93000A] active:scale-[0.99] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
+          className="h-9 px-2.5 sm:px-3.5 rounded-xl bg-[#BA1A1A] hover:bg-[#93000A] active:scale-[0.99] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs transition cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
           title="Ngắt khẩn cấp toàn bộ máy cho ăn"
         >
           <AlertOctagon className="w-4 h-4" />
-          <span>Dừng khẩn cấp</span>
+          <span className="sm:hidden">E-Stop</span>
+          <span className="hidden sm:inline">Dừng khẩn cấp</span>
         </button>
       </div>
 

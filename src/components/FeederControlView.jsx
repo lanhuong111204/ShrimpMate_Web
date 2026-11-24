@@ -20,6 +20,43 @@ import { getErrorMessage } from '../services/apiClient';
 import { SafetyBlockedModal } from './feeder/SafetyBlockedModal';
 import { SystemClock } from './common/SystemClock';
 
+const FEEDING_STATUS_CONFIG = {
+  completed: {
+    label: 'Hoàn thành',
+    className: 'bg-[#D6F5E3] text-[#116B3A]',
+  },
+  running: {
+    label: 'Đang xả',
+    className: 'bg-[#FFF3E0] text-[#B45309]',
+  },
+  in_progress: {
+    label: 'Đang xả',
+    className: 'bg-[#FFF3E0] text-[#B45309]',
+  },
+  requested: {
+    label: 'Đang chờ',
+    className: 'bg-[#DBEAFE] text-[#1D4ED8]',
+  },
+  stopped: {
+    label: 'Đã dừng',
+    className: 'bg-slate-100 text-slate-600',
+  },
+  blocked_by_safety: {
+    label: 'Bị chặn an toàn',
+    className: 'bg-[#FFDAD6] text-[#BA1A1A]',
+  },
+  failed: {
+    label: 'Thất bại',
+    className: 'bg-[#FFDAD6] text-[#BA1A1A]',
+  },
+};
+
+const getFeedingStatusMeta = (status) =>
+  FEEDING_STATUS_CONFIG[status] || {
+    label: status || 'Không xác định',
+    className: 'bg-slate-100 text-slate-600',
+  };
+
 export const FeederControlView = ({
   ponds = [],
   selectedPond = null,
@@ -567,46 +604,35 @@ export const FeederControlView = ({
           </div>
         ) : (
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {selectedPond.records.slice(0, 10).map((rec) => (
-              <div
-                key={rec.id}
-                className="p-3 rounded-xl bg-[#F8F9FF] border border-slate-200 flex items-center justify-between text-xs"
-              >
-                <div>
-                  <div className="font-bold text-[#0B1C30]">
-                    Lượng cám: {Number(rec.actualAmountKg ?? rec.requestedAmountKg).toFixed(1)} kg • Nguồn:{' '}
-                    <span className="font-semibold text-[#006398]">
-                      {rec.source === 'schedule' ? 'Lịch tự động' : rec.source === 'ai' ? 'Đề xuất AI' : 'Thủ công'}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 font-mono-num mt-0.5">
-                    Thời gian:{' '}
-                    {rec.startedAt || rec.createdAt
-                      ? new Date(rec.startedAt || rec.createdAt).toLocaleString('vi-VN')
-                      : '--'}
-                  </div>
-                </div>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                    rec.status === 'completed'
-                      ? 'bg-[#E8F5E9] text-[#006E2D]'
-                      : rec.status === 'stopped'
-                      ? 'bg-slate-100 text-slate-600'
-                      : rec.status === 'running'
-                      ? 'bg-[#FFF7ED] text-[#EA580C] border border-[#FDBA74]'
-                      : 'bg-[#EFF4FF] text-[#006398]'
-                  }`}
+            {selectedPond.records.slice(0, 10).map((rec) => {
+              const statusMeta = getFeedingStatusMeta(rec.status);
+              return (
+                <div
+                  key={rec.id}
+                  className="p-3 rounded-xl bg-[#F8F9FF] border border-slate-200 flex items-center justify-between gap-2 text-xs"
                 >
-                  {rec.status === 'completed'
-                    ? 'Hoàn thành'
-                    : rec.status === 'stopped'
-                    ? 'Đã dừng'
-                    : rec.status === 'running'
-                    ? 'Đang xả'
-                    : rec.status}
-                </span>
-              </div>
-            ))}
+                  <div>
+                    <div className="font-bold text-[#0B1C30]">
+                      Lượng cám: {Number(rec.actualAmountKg ?? rec.requestedAmountKg).toFixed(1)} kg • Nguồn:{' '}
+                      <span className="font-semibold text-[#006398]">
+                        {rec.source === 'schedule' ? 'Lịch tự động' : rec.source === 'ai' ? 'Đề xuất AI' : 'Thủ công'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 font-mono-num mt-0.5">
+                      Thời gian:{' '}
+                      {rec.startedAt || rec.createdAt
+                        ? new Date(rec.startedAt || rec.createdAt).toLocaleString('vi-VN')
+                        : '--'}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${statusMeta.className}`}
+                  >
+                    {statusMeta.label}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

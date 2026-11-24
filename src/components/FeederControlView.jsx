@@ -323,8 +323,8 @@ export const FeederControlView = ({
           </div>
 
           {/* VÒNG TRÒN TIẾN ĐỘ */}
-          <div className="relative w-48 h-48 my-5 flex items-center justify-center">
-            <svg className="w-48 h-48 -rotate-90" viewBox="0 0 180 180">
+          <div className="relative w-52 h-52 my-5 flex items-center justify-center">
+            <svg className="w-52 h-52 -rotate-90" viewBox="0 0 180 180">
               <circle cx="90" cy="90" r="74" stroke="#F1F5F9" strokeWidth="12" fill="none" />
               <circle
                 cx="90"
@@ -339,12 +339,17 @@ export const FeederControlView = ({
                 className="transition-all duration-500"
               />
             </svg>
-            <div className="absolute flex flex-col items-center">
-              <span className="text-3xl font-extrabold text-[#0B1C30] font-mono-num tracking-tight">
-                {sprayedToday.toFixed(1)} / {targetToday.toFixed(1)}
+            <div className="absolute flex flex-col items-center px-6 max-w-[152px] text-center">
+              <span className="text-2xl font-extrabold text-[#0B1C30] font-mono-num tracking-tight leading-tight">
+                {sprayedToday.toFixed(1)}
               </span>
-              <span className="text-xs font-semibold text-slate-500 mt-0.5">kg đã rải / định mức</span>
-              <span className="mt-2 px-3 py-0.5 rounded-full bg-[#FFDBCA] text-[#9D4300] text-xs font-extrabold font-mono-num">
+              <span className="text-xs font-semibold text-slate-500 font-mono-num mt-0.5">
+                / {targetToday.toFixed(1)} kg
+              </span>
+              <span className="text-[11px] font-medium text-slate-400 mt-0.5">
+                đã rải / định mức
+              </span>
+              <span className="mt-2 px-2.5 py-0.5 rounded-full bg-[#FFDBCA] text-[#9D4300] text-[11px] font-extrabold font-mono-num whitespace-nowrap">
                 {feedPct}% hoàn thành
               </span>
             </div>

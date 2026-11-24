@@ -47,26 +47,31 @@ export default function AdminLayout() {
       path: '/admin',
       alias: '/admin/overview',
       label: 'Tổng quan nền tảng',
+      shortLabel: 'Tổng quan',
       icon: LayoutDashboard,
     },
     {
       path: '/admin/users',
       label: 'Quản lý tài khoản',
+      shortLabel: 'Tài khoản',
       icon: Users,
     },
     {
       path: '/admin/catalog',
       label: 'Danh mục thiết bị IoT',
+      shortLabel: 'Thiết bị IoT',
       icon: Cpu,
     },
     {
       path: '/admin/safety-rules',
       label: 'Quy tắc an toàn nước',
+      shortLabel: 'An toàn nước',
       icon: ShieldCheck,
     },
     {
       path: '/admin/mqtt',
       label: 'Kiểm thử kết nối MQTT',
+      shortLabel: 'Kiểm thử MQTT',
       icon: Radio,
     },
   ];
@@ -89,25 +94,25 @@ export default function AdminLayout() {
   return (
     <div className="min-h-screen bg-[#F8F9FF] text-[#0B1C30] flex flex-col font-sans">
       {/* TOP ADMIN HEADER (Deep Ocean Navy #0B1C30) */}
-      <header className="sticky top-0 z-40 bg-[#0B1C30] border-b border-[#1E293B] px-4 sm:px-6 h-16 flex items-center shadow-md">
-        <div className="max-w-7xl w-full mx-auto flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 bg-[#0B1C30] border-b border-[#1E293B] h-16 flex items-center shadow-md">
+        <div className="max-w-[1440px] w-full mx-auto px-4 lg:px-6 flex items-center justify-between gap-2 xl:gap-3">
           {/* Left: Brand & Admin Tag */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#FB923C] to-[#EA580C] text-white flex items-center justify-center shrink-0 shadow-sm shadow-[#EA580C]/30">
               <Waves className="w-5 h-5" />
             </div>
-            <div className="flex items-center gap-2.5">
-              <span className="font-bold text-base tracking-tight text-white">
+            <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
+              <span className="font-bold text-sm xl:text-base tracking-tight text-white whitespace-nowrap shrink-0">
                 ShrimpMate <span className="text-[#FB923C]">Admin</span>
               </span>
-              <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-wider bg-[#131B2E] text-[#7CF994] border border-[#1E293B] px-2.5 py-0.5 rounded-full">
+              <span className="hidden 2xl:inline-block whitespace-nowrap shrink-0 text-[10px] font-bold uppercase tracking-wider bg-[#131B2E] text-[#7CF994] border border-[#1E293B] px-2.5 py-0.5 rounded-full">
                 Quản trị hệ thống
               </span>
             </div>
           </div>
 
           {/* Center: Horizontal Navigation Tabs */}
-          <nav className="hidden lg:flex items-center gap-1.5 bg-[#131B2E] p-1 rounded-xl border border-[#1E293B]">
+          <nav className="hidden lg:flex items-center gap-1 xl:gap-1.5 bg-[#131B2E] p-1 rounded-xl border border-[#1E293B] shrink-0">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = isActive(item);
@@ -115,38 +120,42 @@ export default function AdminLayout() {
                 <Link
                   key={item.path}
                   to={item.path}
-                  className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                  title={item.label}
+                  className={`flex items-center gap-1.5 px-2.5 xl:px-3 py-1.5 rounded-lg text-xs xl:text-sm font-semibold whitespace-nowrap shrink-0 transition cursor-pointer ${
                     active
                       ? 'bg-gradient-to-r from-[#FB923C] to-[#EA580C] text-white shadow-sm'
                       : 'text-slate-300 hover:text-white hover:bg-white/5'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${active ? 'text-white' : 'text-slate-400'}`} />
-                  <span>{item.label}</span>
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
+                  <span className="2xl:hidden">{item.shortLabel}</span>
+                  <span className="hidden 2xl:inline">{item.label}</span>
                 </Link>
               );
             })}
           </nav>
 
           {/* Right: Switch to Field Dashboard & Profile Dropdown */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 xl:gap-3 shrink-0">
             <button
               onClick={() => navigate('/')}
-              className="flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-[#131B2E] hover:bg-[#1E293B] text-[#7CF994] text-xs font-bold border border-[#7CF994]/30 transition cursor-pointer"
+              title="Quay lại Trang vận hành"
+              className="flex items-center gap-1.5 h-9 px-2.5 xl:px-3.5 rounded-xl bg-[#131B2E] hover:bg-[#1E293B] text-[#7CF994] text-xs font-bold border border-[#7CF994]/30 whitespace-nowrap shrink-0 transition cursor-pointer"
             >
-              <ArrowLeft className="w-3.5 h-3.5 text-[#7CF994]" />
-              <span className="hidden sm:inline">Quay lại Trang vận hành</span>
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0 text-[#7CF994]" />
+              <span className="hidden sm:inline xl:hidden">Vận hành</span>
+              <span className="hidden xl:inline">Quay lại Trang vận hành</span>
             </button>
 
-            <div className="h-5 w-px bg-[#1E293B]" />
+            <div className="h-5 w-px bg-[#1E293B] shrink-0" />
 
             {/* Profile Dropdown */}
-            <div className="relative" ref={dropdownRef}>
+            <div className="relative shrink-0" ref={dropdownRef}>
               <button
                 onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                className="flex items-center gap-2 pl-2 pr-2 py-1 rounded-xl hover:bg-[#131B2E] border border-transparent hover:border-[#1E293B] transition cursor-pointer text-right"
+                className="flex items-center gap-2 pl-1.5 pr-1.5 py-1 rounded-xl hover:bg-[#131B2E] border border-transparent hover:border-[#1E293B] transition cursor-pointer text-right shrink-0"
               >
-                <div className="hidden md:block text-right">
+                <div className="hidden md:block lg:hidden 2xl:block text-right">
                   <div className="text-xs font-semibold text-white leading-tight truncate max-w-[140px]">
                     {displayName}
                   </div>
@@ -155,11 +164,11 @@ export default function AdminLayout() {
                   </div>
                 </div>
 
-                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#FB923C] to-[#EA580C] flex items-center justify-center font-bold text-xs text-white shadow-sm">
+                <div className="w-8 h-8 rounded-full bg-gradient-to-br from-[#FB923C] to-[#EA580C] flex items-center justify-center font-bold text-xs text-white shadow-sm shrink-0">
                   {initialChar}
                 </div>
 
-                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </button>
 
               {isDropdownOpen && (

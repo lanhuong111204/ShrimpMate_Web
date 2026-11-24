@@ -41,6 +41,8 @@ export const ScheduleView = ({
   safetyRules = [],
   onRefreshData,
   onShowToast,
+  onSafetyModalOpenChange,
+  onManualFeedAttempt,
 }) => {
   const { confirm, confirmProps } = useConfirm();
   const { role } = useAuth();
@@ -55,6 +57,12 @@ export const ScheduleView = ({
   const [isPredictingAi, setIsPredictingAi] = useState(false);
   const [safetyEvaluation, setSafetyEvaluation] = useState(null);
   const [isSafetyModalOpen, setIsSafetyModalOpen] = useState(false);
+
+  useEffect(() => {
+    onSafetyModalOpenChange?.(isSafetyModalOpen);
+    return () => onSafetyModalOpenChange?.(false);
+  }, [isSafetyModalOpen, onSafetyModalOpenChange]);
+
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [createScheduleError, setCreateScheduleError] = useState('');
@@ -369,6 +377,7 @@ export const ScheduleView = ({
       );
       return;
     }
+    onManualFeedAttempt?.();
     try {
       const record = await feedingService.createRecord(selectedPond.id, {
         deviceId: selectedPond.feederDevice.id,

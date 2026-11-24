@@ -1,12 +1,17 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { ShieldAlert, X } from 'lucide-react';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 export const SafetyBlockedModal = ({ isOpen, onClose, safetyResult }) => {
-  if (!isOpen || !safetyResult) return null;
+  const visible = Boolean(isOpen && safetyResult);
+  useBodyScrollLock(visible);
 
-  return (
-    <div className="fixed inset-0 !mt-0 z-[100] flex items-center justify-center p-4 bg-slate-900/15 animate-fade-in">
-      <div className="bg-white rounded-2xl max-w-lg w-full border-2 border-red-600 ring-1 ring-red-600/20 shadow-2xl overflow-hidden">
+  if (!visible || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 h-screen w-screen !mt-0 z-[100] flex items-center justify-center p-4 bg-slate-900/15 animate-fade-in">
+      <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto border-2 border-red-600 ring-1 ring-red-600/20 shadow-2xl">
         {/* Header */}
         <div className="bg-red-600 px-6 py-4 flex items-center justify-between text-white">
           <div className="flex items-center gap-2.5">
@@ -92,7 +97,8 @@ export const SafetyBlockedModal = ({ isOpen, onClose, safetyResult }) => {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

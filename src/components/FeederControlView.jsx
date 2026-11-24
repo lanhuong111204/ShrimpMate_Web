@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Play, 
   Pause, 
@@ -66,6 +66,8 @@ export const FeederControlView = ({
   onEmergencyStop,
   onShowToast,
   onRefreshData,
+  onSafetyModalOpenChange,
+  onManualFeedAttempt,
 }) => {
   const feederDevice = selectedPond?.feederDevice || null;
   const hasFeeder = Boolean(feederDevice);
@@ -78,6 +80,11 @@ export const FeederControlView = ({
   // Đánh giá quy tắc an toàn
   const [safetyEvaluation, setSafetyEvaluation] = useState(null);
   const [isSafetyModalOpen, setIsSafetyModalOpen] = useState(false);
+
+  useEffect(() => {
+    onSafetyModalOpenChange?.(isSafetyModalOpen);
+    return () => onSafetyModalOpenChange?.(false);
+  }, [isSafetyModalOpen, onSafetyModalOpenChange]);
 
   const serverIsPaused = feederDevice?.mode === 'manual';
   const isPaused =
@@ -131,6 +138,7 @@ export const FeederControlView = ({
 
     setControlError('');
     setIsStartingFeed(true);
+    onManualFeedAttempt?.();
 
     try {
       // 1.1 Kiểm tra trước với Safety Engine

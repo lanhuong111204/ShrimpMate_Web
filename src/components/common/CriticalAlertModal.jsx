@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertOctagon,
   X,
@@ -8,6 +9,7 @@ import {
   ExternalLink,
   Lightbulb,
 } from 'lucide-react';
+import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
 
 export const CriticalAlertModal = ({
   alert = null,
@@ -18,11 +20,14 @@ export const CriticalAlertModal = ({
   onEmergencyStop,
   onClose,
 }) => {
-  if (!alert) return null;
+  const visible = Boolean(alert);
+  useBodyScrollLock(visible);
 
-  return (
-    <div className="fixed inset-0 !mt-0 z-[110] flex items-center justify-center p-4 bg-slate-900/35 animate-fade-in">
-      <div className="bg-white rounded-2xl max-w-lg w-full border-2 border-[#BA1A1A] ring-2 ring-[#BA1A1A]/20 shadow-2xl overflow-hidden">
+  if (!visible || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div className="fixed inset-0 h-screen w-screen !mt-0 z-[110] flex items-center justify-center p-4 bg-slate-900/35 animate-fade-in">
+      <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto border-2 border-[#BA1A1A] ring-2 ring-[#BA1A1A]/20 shadow-2xl">
         <div className="bg-[#BA1A1A] px-5 py-4 flex items-center justify-between text-white">
           <div className="flex items-center gap-2.5 min-w-0">
             <AlertOctagon className="w-6 h-6 shrink-0 animate-pulse" />
@@ -116,7 +121,8 @@ export const CriticalAlertModal = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

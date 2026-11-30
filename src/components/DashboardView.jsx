@@ -87,6 +87,31 @@ const getTelemetryStaleMinutes = (measuredAt, nowMs) => {
   return Math.floor((nowMs - measuredMs) / 60000);
 };
 
+const formatHopperLabel = (pond) => {
+  if (!pond?.feederDevice) return 'Chưa gán máy';
+  if (pond.hopperKg === null || pond.hopperKg === undefined) return 'Chưa có dữ liệu';
+  return `${pond.hopperKg} kg`;
+};
+
+const getFeederActionState = (pond) => {
+  if (!pond?.feederDevice) {
+    return {
+      disabled: true,
+      title: 'Chưa gán máy cho ăn',
+    };
+  }
+  if (pond.feederDevice.status !== 'online') {
+    return {
+      disabled: true,
+      title: 'Máy cho ăn đang ngoại tuyến (offline)',
+    };
+  }
+  return {
+    disabled: false,
+    title: 'Rải thử 10 giây (0.5 kg)',
+  };
+};
+
 export const DashboardView = ({
   farms = [],
   selectedFarmId = 'all',
@@ -650,6 +675,11 @@ export const DashboardView = ({
                   : 0;
               const staleMinutes = getTelemetryStaleMinutes(pond.telemetryMeasuredAt, nowMs);
               const waterMetrics = buildPondWaterMetrics(pond);
+              const feederAction = getFeederActionState(pond);
+              const hasHopperValue =
+                Boolean(pond.feederDevice) &&
+                pond.hopperKg !== null &&
+                pond.hopperKg !== undefined;
 
               return (
                 <div
@@ -772,8 +802,12 @@ export const DashboardView = ({
                           </span>
                         )}
                         Tồn phễu:{' '}
-                        <strong className="text-[#0B1C30] font-mono-num">
-                          {pond.hopperKg !== null ? `${pond.hopperKg} kg` : 'Chưa gán máy'}
+                        <strong
+                          className={`font-mono-num ${
+                            hasHopperValue ? 'text-[#0B1C30]' : 'text-slate-500 font-semibold'
+                          }`}
+                        >
+                          {formatHopperLabel(pond)}
                         </strong>
                       </span>
                       <span className="font-bold text-[#EA580C] font-mono-num">
@@ -795,9 +829,22 @@ export const DashboardView = ({
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => onRunTestFeeder(pond.id)}
-                        className="h-8 px-3 rounded-xl text-xs font-bold border transition cursor-pointer bg-[#EFF4FF] hover:bg-[#DCE9FF] text-[#006398] border-[#D3E4FE]"
+                        disabled={feederAction.disabled}
+                        title={feederAction.title}
+                        className={`h-8 px-3 rounded-xl text-xs font-bold border transition inline-flex items-center gap-1.5 ${
+                          feederAction.disabled
+                            ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-75'
+                            : 'bg-[#EFF4FF] hover:bg-[#DCE9FF] text-[#006398] border-[#D3E4FE] cursor-pointer'
+                        }`}
                       >
-                        Rải thử 10s
+                        {feederAction.disabled && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              !pond.feederDevice ? 'bg-slate-400' : 'bg-red-400'
+                            }`}
+                          />
+                        )}
+                        <span>Rải thử 10s</span>
                       </button>
 
                       <button
@@ -852,6 +899,11 @@ export const DashboardView = ({
                         : 0;
                     const staleMinutes = getTelemetryStaleMinutes(pond.telemetryMeasuredAt, nowMs);
                     const waterMetrics = buildPondWaterMetrics(pond);
+                    const feederAction = getFeederActionState(pond);
+                    const hasHopperValue =
+                      Boolean(pond.feederDevice) &&
+                      pond.hopperKg !== null &&
+                      pond.hopperKg !== undefined;
 
                     return (
                       <tr key={pond.id} className="hover:bg-[#F8F9FF] transition">
@@ -924,15 +976,30 @@ export const DashboardView = ({
                           </div>
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap font-mono-num text-xs font-bold">
-                          {pond.hopperKg !== null ? `${pond.hopperKg} kg` : 'Chưa gán máy'}
+                          <span className={hasHopperValue ? 'text-[#0B1C30]' : 'text-slate-500 font-semibold font-sans'}>
+                            {formatHopperLabel(pond)}
+                          </span>
                         </td>
                         <td className="py-3.5 px-4 whitespace-nowrap text-right">
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               onClick={() => onRunTestFeeder(pond.id)}
-                              className="h-7 px-2.5 rounded-lg text-xs font-semibold bg-[#EFF4FF] text-[#006398] border border-[#D3E4FE] cursor-pointer"
+                              disabled={feederAction.disabled}
+                              title={feederAction.title}
+                              className={`h-7 px-2.5 rounded-lg text-xs font-semibold border transition inline-flex items-center gap-1 ${
+                                feederAction.disabled
+                                  ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed opacity-75'
+                                  : 'bg-[#EFF4FF] hover:bg-[#DCE9FF] text-[#006398] border-[#D3E4FE] cursor-pointer'
+                              }`}
                             >
-                              Rải 10s
+                              {feederAction.disabled && (
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                    !pond.feederDevice ? 'bg-slate-400' : 'bg-red-400'
+                                  }`}
+                                />
+                              )}
+                              <span>Rải 10s</span>
                             </button>
                             <button
                               onClick={() => onRefillFeed(pond.id, 25)}

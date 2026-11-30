@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Play, 
   Pause, 
@@ -20,6 +20,43 @@ import { getErrorMessage } from '../services/apiClient';
 import { SafetyBlockedModal } from './feeder/SafetyBlockedModal';
 import { SystemClock } from './common/SystemClock';
 
+const FEEDING_STATUS_CONFIG = {
+  completed: {
+    label: 'Hoàn thành',
+    className: 'bg-[#D6F5E3] text-[#116B3A]',
+  },
+  running: {
+    label: 'Đang xả',
+    className: 'bg-[#FFF3E0] text-[#B45309]',
+  },
+  in_progress: {
+    label: 'Đang xả',
+    className: 'bg-[#FFF3E0] text-[#B45309]',
+  },
+  requested: {
+    label: 'Đang chờ',
+    className: 'bg-[#DBEAFE] text-[#1D4ED8]',
+  },
+  stopped: {
+    label: 'Đã dừng',
+    className: 'bg-slate-100 text-slate-600',
+  },
+  blocked_by_safety: {
+    label: 'Bị chặn an toàn',
+    className: 'bg-[#FFDAD6] text-[#BA1A1A]',
+  },
+  failed: {
+    label: 'Thất bại',
+    className: 'bg-[#FFDAD6] text-[#BA1A1A]',
+  },
+};
+
+const getFeedingStatusMeta = (status) =>
+  FEEDING_STATUS_CONFIG[status] || {
+    label: status || 'Không xác định',
+    className: 'bg-slate-100 text-slate-600',
+  };
+
 export const FeederControlView = ({
   ponds = [],
   selectedPond = null,
@@ -29,6 +66,8 @@ export const FeederControlView = ({
   onEmergencyStop,
   onShowToast,
   onRefreshData,
+  onSafetyModalOpenChange,
+  onManualFeedAttempt,
 }) => {
   const feederDevice = selectedPond?.feederDevice || null;
   const hasFeeder = Boolean(feederDevice);
@@ -41,6 +80,11 @@ export const FeederControlView = ({
   // Đánh giá quy tắc an toàn
   const [safetyEvaluation, setSafetyEvaluation] = useState(null);
   const [isSafetyModalOpen, setIsSafetyModalOpen] = useState(false);
+
+  useEffect(() => {
+    onSafetyModalOpenChange?.(isSafetyModalOpen);
+    return () => onSafetyModalOpenChange?.(false);
+  }, [isSafetyModalOpen, onSafetyModalOpenChange]);
 
   const serverIsPaused = feederDevice?.mode === 'manual';
   const isPaused =
@@ -94,6 +138,7 @@ export const FeederControlView = ({
 
     setControlError('');
     setIsStartingFeed(true);
+    onManualFeedAttempt?.();
 
     try {
       // 1.1 Kiểm tra trước với Safety Engine
@@ -323,8 +368,8 @@ export const FeederControlView = ({
           </div>
 
           {/* VÒNG TRÒN TIẾN ĐỘ */}
-          <div className="relative w-48 h-48 my-5 flex items-center justify-center">
-            <svg className="w-48 h-48 -rotate-90" viewBox="0 0 180 180">
+          <div className="relative w-52 h-52 my-5 flex items-center justify-center">
+            <svg className="w-52 h-52 -rotate-90" viewBox="0 0 180 180">
               <circle cx="90" cy="90" r="74" stroke="#F1F5F9" strokeWidth="12" fill="none" />
               <circle
                 cx="90"
@@ -339,12 +384,17 @@ export const FeederControlView = ({
                 className="transition-all duration-500"
               />
             </svg>
-            <div className="absolute flex flex-col items-center">
-              <span className="text-3xl font-extrabold text-[#0B1C30] font-mono-num tracking-tight">
-                {sprayedToday.toFixed(1)} / {targetToday.toFixed(1)}
+            <div className="absolute flex flex-col items-center px-6 max-w-[152px] text-center">
+              <span className="text-2xl font-extrabold text-[#0B1C30] font-mono-num tracking-tight leading-tight">
+                {sprayedToday.toFixed(1)}
               </span>
-              <span className="text-xs font-semibold text-slate-500 mt-0.5">kg đã rải / định mức</span>
-              <span className="mt-2 px-3 py-0.5 rounded-full bg-[#FFDBCA] text-[#9D4300] text-xs font-extrabold font-mono-num">
+              <span className="text-xs font-semibold text-slate-500 font-mono-num mt-0.5">
+                / {targetToday.toFixed(1)} kg
+              </span>
+              <span className="text-[11px] font-medium text-slate-400 mt-0.5">
+                đã rải / định mức
+              </span>
+              <span className="mt-2 px-2.5 py-0.5 rounded-full bg-[#FFDBCA] text-[#9D4300] text-[11px] font-extrabold font-mono-num whitespace-nowrap">
                 {feedPct}% hoàn thành
               </span>
             </div>
@@ -562,46 +612,35 @@ export const FeederControlView = ({
           </div>
         ) : (
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {selectedPond.records.slice(0, 10).map((rec) => (
-              <div
-                key={rec.id}
-                className="p-3 rounded-xl bg-[#F8F9FF] border border-slate-200 flex items-center justify-between text-xs"
-              >
-                <div>
-                  <div className="font-bold text-[#0B1C30]">
-                    Lượng cám: {Number(rec.actualAmountKg ?? rec.requestedAmountKg).toFixed(1)} kg • Nguồn:{' '}
-                    <span className="font-semibold text-[#006398]">
-                      {rec.source === 'schedule' ? 'Lịch tự động' : rec.source === 'ai' ? 'Đề xuất AI' : 'Thủ công'}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-slate-500 font-mono-num mt-0.5">
-                    Thời gian:{' '}
-                    {rec.startedAt || rec.createdAt
-                      ? new Date(rec.startedAt || rec.createdAt).toLocaleString('vi-VN')
-                      : '--'}
-                  </div>
-                </div>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                    rec.status === 'completed'
-                      ? 'bg-[#E8F5E9] text-[#006E2D]'
-                      : rec.status === 'stopped'
-                      ? 'bg-slate-100 text-slate-600'
-                      : rec.status === 'running'
-                      ? 'bg-[#FFF7ED] text-[#EA580C] border border-[#FDBA74]'
-                      : 'bg-[#EFF4FF] text-[#006398]'
-                  }`}
+            {selectedPond.records.slice(0, 10).map((rec) => {
+              const statusMeta = getFeedingStatusMeta(rec.status);
+              return (
+                <div
+                  key={rec.id}
+                  className="p-3 rounded-xl bg-[#F8F9FF] border border-slate-200 flex items-center justify-between gap-2 text-xs"
                 >
-                  {rec.status === 'completed'
-                    ? 'Hoàn thành'
-                    : rec.status === 'stopped'
-                    ? 'Đã dừng'
-                    : rec.status === 'running'
-                    ? 'Đang xả'
-                    : rec.status}
-                </span>
-              </div>
-            ))}
+                  <div>
+                    <div className="font-bold text-[#0B1C30]">
+                      Lượng cám: {Number(rec.actualAmountKg ?? rec.requestedAmountKg).toFixed(1)} kg • Nguồn:{' '}
+                      <span className="font-semibold text-[#006398]">
+                        {rec.source === 'schedule' ? 'Lịch tự động' : rec.source === 'ai' ? 'Đề xuất AI' : 'Thủ công'}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 font-mono-num mt-0.5">
+                      Thời gian:{' '}
+                      {rec.startedAt || rec.createdAt
+                        ? new Date(rec.startedAt || rec.createdAt).toLocaleString('vi-VN')
+                        : '--'}
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${statusMeta.className}`}
+                  >
+                    {statusMeta.label}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </div>

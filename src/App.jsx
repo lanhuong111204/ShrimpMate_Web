@@ -159,10 +159,20 @@ const SCADAAppContent = () => {
   const seenAlertIdsRef = useRef(new Set());
   const seenCompletedIdsRef = useRef(new Set());
   const fetchAllRealDataRef = useRef(null);
+  const safetyModalOpenRef = useRef(false);
+  const lastManualFeedAttemptAtRef = useRef(0);
 
   const showToast = useCallback((msg, type = 'info') => {
     setToastMessage(msg);
     setToastType(type);
+  }, []);
+
+  const handleSafetyModalOpenChange = useCallback((isOpen) => {
+    safetyModalOpenRef.current = Boolean(isOpen);
+  }, []);
+
+  const handleManualFeedAttempt = useCallback(() => {
+    lastManualFeedAttemptAtRef.current = Date.now();
   }, []);
 
   // Tải toàn bộ dữ liệu thực tế từ Backend theo tài khoản và đúng quyền RBAC hiện tại
@@ -757,7 +767,15 @@ const SCADAAppContent = () => {
             : 'info';
         showToast(alert.message || mappedAlert.title, toastKind);
 
-        if (isCritical) {
+        const isSafetyBlockedAlert =
+          String(alert.type || '').toUpperCase() === 'FEEDING_SAFETY_BLOCKED';
+        const isWithinManualFeedWindow =
+          Date.now() - lastManualFeedAttemptAtRef.current <= 2500;
+        const suppressCriticalModal =
+          isSafetyBlockedAlert &&
+          (safetyModalOpenRef.current || isWithinManualFeedWindow);
+
+        if (isCritical && !suppressCriticalModal) {
           setCriticalAlert(mappedAlert);
           if (!isAlertSoundMutedRef.current) {
             playCriticalAlertBeep();
@@ -1088,6 +1106,8 @@ const SCADAAppContent = () => {
                   onEmergencyStop={handleEmergencyStop}
                   onShowToast={showToast}
                   onRefreshData={() => fetchAllRealData(true)}
+                  onSafetyModalOpenChange={handleSafetyModalOpenChange}
+                  onManualFeedAttempt={handleManualFeedAttempt}
                 />
               }
             />
@@ -1101,6 +1121,8 @@ const SCADAAppContent = () => {
                   safetyRules={safetyRules}
                   onRefreshData={() => fetchAllRealData(true)}
                   onShowToast={showToast}
+                  onSafetyModalOpenChange={handleSafetyModalOpenChange}
+                  onManualFeedAttempt={handleManualFeedAttempt}
                 />
               }
             />

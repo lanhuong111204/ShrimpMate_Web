@@ -1,14 +1,18 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertOctagon, RefreshCw, RotateCw, AlertCircle } from 'lucide-react';
 import { deviceService } from '../services/deviceService';
 import { getErrorMessage } from '../services/apiClient';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 
 export const EStopModal = ({ isOpen, onReset, activeDeviceId = null }) => {
   const [isResetting, setIsResetting] = useState(false);
   const [resetMode, setResetMode] = useState('automatic');
   const [errorMessage, setErrorMessage] = useState('');
 
-  if (!isOpen) return null;
+  useBodyScrollLock(Boolean(isOpen));
+
+  if (!isOpen || typeof document === 'undefined') return null;
 
   const handleConfirmReset = async () => {
     setIsResetting(true);
@@ -25,9 +29,9 @@ export const EStopModal = ({ isOpen, onReset, activeDeviceId = null }) => {
     }
   };
 
-  return (
-    <div className="fixed inset-0 !mt-0 z-[100] flex items-center justify-center p-4 bg-slate-900/20 animate-in fade-in duration-200">
-      <div className="bg-white rounded-2xl max-w-lg w-full border-2 border-red-600 ring-1 ring-red-600/20 shadow-2xl p-6 space-y-5">
+  return createPortal(
+    <div className="fixed inset-0 h-screen w-screen !mt-0 z-[100] flex items-center justify-center p-4 bg-slate-900/20 animate-in fade-in duration-200">
+      <div className="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-y-auto border-2 border-red-600 ring-1 ring-red-600/20 shadow-2xl p-6 space-y-5">
         <div className="flex items-center gap-3 text-red-600">
           <div className="w-12 h-12 rounded-xl bg-red-100 flex items-center justify-center shrink-0">
             <AlertOctagon className="w-7 h-7 animate-bounce" />
@@ -124,7 +128,8 @@ export const EStopModal = ({ isOpen, onReset, activeDeviceId = null }) => {
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

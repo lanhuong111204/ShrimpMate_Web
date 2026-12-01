@@ -117,6 +117,7 @@ export const DashboardView = ({
   selectedFarmId = 'all',
   ponds = [],
   activePond = null,
+  onSelectPond,
   logs = [],
   isLoading = false,
   alertRefreshKey = 0,
@@ -129,40 +130,46 @@ export const DashboardView = ({
 }) => {
   const [viewMode, setViewMode] = useState('grid');
   const [showSvgGauges, setShowSvgGauges] = useState(true);
+  const [kpiScope, setKpiScope] = useState('pond'); // 'pond' = theo từng ao đang chọn, 'all' = tổng hợp tất cả ao
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Cảnh báo thời gian thực từ Backend (lọc đúng theo trang trại đang chọn)
+  // Ao đang được chọn để hiển thị chi tiết
+  const featuredPond = ponds.find((p) => p.id === activePond?.id) || ponds[0] || null;
+  const isSinglePondScope = kpiScope === 'pond' && Boolean(featuredPond);
+  const scopedPonds = isSinglePondScope ? [featuredPond] : ponds;
+
+  // Cảnh báo thời gian thực từ Backend (lọc đúng theo ao đang chọn hoặc trang trại)
   const [liveAlerts, setLiveAlerts] = useState([]);
   const [alertError, setAlertError] = useState('');
 
-  const pondIdsKey = ponds.map((p) => p.id).join(',');
+  const scopedPondIdsKey = scopedPonds.map((p) => p.id).join(',');
 
   const fetchAlerts = useCallback(async () => {
     try {
-      const pondIdList = pondIdsKey ? pondIdsKey.split(',').filter(Boolean) : [];
+      const pondIdList = scopedPondIdsKey ? scopedPondIdsKey.split(',').filter(Boolean) : [];
 
-      if (selectedFarmId !== 'all' && pondIdList.length === 0) {
+      if (pondIdList.length === 0) {
         setLiveAlerts([]);
         setAlertError('');
         return;
       }
 
-      if (selectedFarmId === 'all' || pondIdList.length === 1) {
-        const scopedPondId = selectedFarmId !== 'all' ? pondIdList[0] : '';
+      if (isSinglePondScope || pondIdList.length === 1) {
+        const scopedPondId = pondIdList[0];
         const alertsRes = await alertService.getAlerts({
           status: 'open',
-          ...(scopedPondId ? { pondId: scopedPondId } : {}),
-          limit: 8,
+          pondId: scopedPondId,
+          limit: 20,
         });
         const rawList = Array.isArray(alertsRes) ? alertsRes : alertsRes?.data || [];
-        setLiveAlerts(rawList.slice(0, 8));
+        setLiveAlerts(rawList);
         setAlertError('');
         return;
       }
 
       const perPondRes = await Promise.all(
         pondIdList.map((pId) =>
-          alertService.getAlerts({ status: 'open', pondId: pId, limit: 8 }).catch(() => [])
+          alertService.getAlerts({ status: 'open', pondId: pId, limit: 20 }).catch(() => [])
         )
       );
       const seen = new Set();
@@ -181,12 +188,12 @@ export const DashboardView = ({
           new Date(b.triggeredAt || b.createdAt || 0).getTime() -
           new Date(a.triggeredAt || a.createdAt || 0).getTime()
       );
-      setLiveAlerts(merged.slice(0, 8));
+      setLiveAlerts(merged);
       setAlertError('');
     } catch (err) {
       setAlertError(getErrorMessage(err, 'Không thể tải danh sách cảnh báo từ máy chủ.'));
     }
-  }, [selectedFarmId, pondIdsKey]);
+  }, [isSinglePondScope, scopedPondIdsKey]);
 
   useEffect(() => {
     const initialTimer = setTimeout(() => {
@@ -230,21 +237,25 @@ export const DashboardView = ({
     }
   };
 
-  // Tính toán các chỉ số tổng hợp thực tế từ danh sách ao nuôi trong DB
+  // Tính toán các chỉ số thực tế theo phạm vi đang chọn (từng ao cụ thể hoặc tổng hợp tất cả ao)
   const totalSprayedToday = parseFloat(
-    ponds.reduce((sum, p) => sum + Number(p.sprayedKg || 0), 0).toFixed(1)
+    scopedPonds.reduce((sum, p) => sum + Number(p.sprayedKg || 0), 0).toFixed(1)
   );
   const targetSprayedToday = parseFloat(
-    ponds.reduce((sum, p) => sum + Number(p.targetKg || 0), 0).toFixed(1)
+    scopedPonds.reduce((sum, p) => sum + Number(p.targetKg || 0), 0).toFixed(1)
   );
   const feedProgressPct =
     targetSprayedToday > 0
       ? Math.min(100, Math.round((totalSprayedToday / targetSprayedToday) * 100))
       : 0;
+  const enabledScheduleCount = scopedPonds.reduce(
+    (sum, p) => sum + (Array.isArray(p.schedules) ? p.schedules.filter((s) => s.isEnabled !== false).length : 0),
+    0
+  );
 
-  const pondsWithDo = ponds.filter((p) => p.do !== null && p.do !== undefined);
-  const pondsWithTemp = ponds.filter((p) => p.temp !== null && p.temp !== undefined);
-  const pondsWithPh = ponds.filter((p) => p.ph !== null && p.ph !== undefined);
+  const pondsWithDo = scopedPonds.filter((p) => p.do !== null && p.do !== undefined);
+  const pondsWithTemp = scopedPonds.filter((p) => p.temp !== null && p.temp !== undefined);
+  const pondsWithPh = scopedPonds.filter((p) => p.ph !== null && p.ph !== undefined);
 
   const avgDo =
     pondsWithDo.length > 0
@@ -259,17 +270,16 @@ export const DashboardView = ({
       ? (pondsWithPh.reduce((sum, p) => sum + p.ph, 0) / pondsWithPh.length).toFixed(1)
       : null;
 
-  const onlineFeeders = ponds.filter((p) => p.feederDevice && p.feederDevice.status === 'online').length;
-  const feedingPondsCount = ponds.filter((p) => p.isFeeding).length;
-  const totalFeeders = ponds.filter((p) => p.feederDevice).length;
-  const warningPonds = ponds.filter(
+  const onlineFeeders = scopedPonds.filter((p) => p.feederDevice && p.feederDevice.status === 'online').length;
+  const feedingPondsCount = scopedPonds.filter((p) => p.isFeeding).length;
+  const totalFeeders = scopedPonds.filter((p) => p.feederDevice).length;
+  const warningPonds = scopedPonds.filter(
     (p) => p.status === 'empty_hopper' || (p.do !== null && p.do < 4.0)
   );
 
   // Vòng tròn tiến độ thức ăn (r = 22, chu vi = 138.2)
   const ringCircumference = 138.2;
   const ringOffset = ringCircumference - (feedProgressPct / 100) * ringCircumference;
-  const featuredPond = ponds.find((p) => p.id === activePond?.id) || ponds[0] || null;
 
   const handleExportLog = () => {
     const csvContent = [
@@ -350,13 +360,21 @@ export const DashboardView = ({
                 Bộ quy tắc an toàn môi trường nước: Đang bảo vệ
               </span>
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#006E2D] border border-[#7CF994]">
-                {ponds.length > 0 ? `${ponds.length} ao được giám sát` : 'Chưa có ao nuôi'}
+                {isSinglePondScope
+                  ? `${featuredPond.code} — ${featuredPond.name}`
+                  : ponds.length > 0
+                    ? `${ponds.length} ao được giám sát`
+                    : 'Chưa có ao nuôi'}
               </span>
             </div>
             <p className="text-xs text-[#005320] mt-0.5 font-medium">
               {avgDo !== null
-                ? `Chỉ số trung bình thực tế: DO (${avgDo} mg/L), pH (${avgPh ?? '--'}) và Nhiệt độ (${avgTemp ?? '--'}°C).`
-                : 'Hệ thống tự động kiểm tra nồng độ DO, pH, nhiệt độ và khí độc NH₃ trước mỗi lệnh xả thức ăn.'}
+                ? isSinglePondScope
+                  ? `Chỉ số thực tế ${featuredPond.code}: DO (${avgDo} mg/L), pH (${avgPh ?? '--'}) và Nhiệt độ (${avgTemp ?? '--'}°C).`
+                  : `Chỉ số trung bình thực tế (${pondsWithDo.length}/${ponds.length} ao có đo): DO (${avgDo} mg/L), pH (${avgPh ?? '--'}) và Nhiệt độ (${avgTemp ?? '--'}°C).`
+                : isSinglePondScope
+                  ? `${featuredPond.code} hiện chưa có dữ liệu đo cảm biến nước từ trạm IoT.`
+                  : 'Hệ thống tự động kiểm tra nồng độ DO, pH, nhiệt độ và khí độc NH₃ trước mỗi lệnh xả thức ăn.'}
             </p>
           </div>
         </div>
@@ -374,16 +392,20 @@ export const DashboardView = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-[#0B1C30] tracking-tight font-display">
-            Tổng quan vận hành trang trại
+            {isSinglePondScope
+              ? `Tổng quan vận hành — ${featuredPond.code} (${featuredPond.name})`
+              : 'Tổng quan vận hành trang trại'}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Số liệu thực tế từ cơ sở dữ liệu: lượng thức ăn, 6 chỉ số môi trường nước và trạng thái thiết bị từng ao nuôi.
+            {isSinglePondScope
+              ? `Đang hiển thị số liệu thực tế của riêng ${featuredPond.code} (${featuredPond.farmName || 'Trang trại'}): lượng thức ăn, 6 chỉ số nước, máy cho ăn và cảnh báo.`
+              : 'Số liệu thực tế tổng hợp từ cơ sở dữ liệu: lượng thức ăn, 6 chỉ số môi trường nước và trạng thái thiết bị từng ao nuôi.'}
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
           <button
-            onClick={() => onNavigateTab('feeder')}
+            onClick={() => onNavigateTab('feeder', featuredPond?.id)}
             disabled={ponds.length === 0}
             className="h-9 px-3.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-white hover:bg-[#EFF4FF] text-[#006398] border-[#D3E4FE] shadow-2xs"
           >
@@ -401,14 +423,68 @@ export const DashboardView = ({
         </div>
       </div>
 
-      {/* 3. 4 THẺ KPI TỔNG HỢP TỪ DỮ LIỆU THẬT */}
+      {/* 2.5. BỘ CHỌN PHẠM VI SỐ LIỆU (THEO TỪNG AO HOẶC TỔNG HỢP TẤT CẢ AO) */}
+      {ponds.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap bg-white rounded-2xl p-2.5 border border-slate-200 shadow-2xs">
+          <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wide px-2">
+            Phạm vi số liệu:
+          </span>
+          {ponds.map((pond) => {
+            const isSelected = isSinglePondScope && featuredPond?.id === pond.id;
+            return (
+              <button
+                key={pond.id}
+                type="button"
+                onClick={() => {
+                  setKpiScope('pond');
+                  onSelectPond?.(pond.id);
+                }}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 border ${
+                  isSelected
+                    ? 'bg-[#006398] text-white border-[#006398] shadow-xs'
+                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-[#EFF4FF] hover:text-[#006398]'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isSelected
+                      ? 'bg-[#7CF994]'
+                      : pond.hasTelemetry
+                        ? 'bg-[#006E2D]'
+                        : 'bg-slate-400'
+                  }`}
+                />
+                <span>{pond.code}</span>
+                <span className={`font-medium hidden sm:inline ${isSelected ? 'text-sky-100' : 'text-slate-500'}`}>
+                  ({pond.name})
+                </span>
+              </button>
+            );
+          })}
+          {ponds.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setKpiScope('all')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer border ml-auto ${
+                !isSinglePondScope
+                  ? 'bg-[#EA580C] text-white border-[#EA580C] shadow-xs'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-orange-50 hover:text-[#EA580C]'
+              }`}
+            >
+              Tổng hợp tất cả ({ponds.length} ao)
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* 3. 4 THẺ KPI TỪ DỮ LIỆU THẬT THEO AO / TRANG TRẠI */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* KPI 1: TỔNG THỨC ĂN HÔM NAY */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200 border-l-4 border-l-[#EA580C] shadow-2xs flex flex-col justify-between">
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-[11px] font-bold tracking-wide text-slate-500">
-                Tổng thức ăn đã rải
+                {isSinglePondScope ? `Thức ăn đã rải (${featuredPond.code})` : 'Tổng thức ăn đã rải'}
               </p>
               <div className="mt-2 flex items-baseline gap-1.5">
                 <span className="text-3xl font-extrabold text-[#0B1C30] font-mono-num">
@@ -439,22 +515,26 @@ export const DashboardView = ({
               </span>
             </div>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-[#006E2D] font-bold">
-              {ponds.length > 0 ? `Tổng hợp từ ${ponds.length} ao` : 'Chưa có ao nuôi'}
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs gap-2">
+            <span className="text-[#006E2D] font-bold truncate">
+              {isSinglePondScope
+                ? featuredPond.name
+                : ponds.length > 0
+                  ? `Tổng hợp từ ${ponds.length} ao`
+                  : 'Chưa có ao nuôi'}
             </span>
-            <span className="text-slate-500 font-medium">
-              {targetSprayedToday > 0 ? 'Đang theo lịch tự động' : 'Chưa có lịch ăn'}
+            <span className="text-slate-500 font-medium shrink-0">
+              {enabledScheduleCount > 0 ? `${enabledScheduleCount} cữ tự động` : 'Chưa có lịch ăn'}
             </span>
           </div>
         </div>
 
-        {/* KPI 2: OXY HÒA TAN TRUNG BÌNH */}
+        {/* KPI 2: OXY HÒA TAN (DO) */}
         <div className="bg-white rounded-2xl p-5 border border-slate-200 border-l-4 border-l-[#006398] shadow-2xs flex flex-col justify-between">
           <div className="flex items-start justify-between">
             <div>
               <p className="text-[11px] font-bold tracking-wide text-slate-500">
-                Oxy hòa tan trung bình (DO)
+                {isSinglePondScope ? `Oxy hòa tan (DO) — ${featuredPond.code}` : 'Oxy hòa tan trung bình (DO)'}
               </p>
               <div className="mt-2 flex items-baseline gap-1.5">
                 <span className="text-3xl font-extrabold text-[#006398] font-mono-num">
@@ -479,8 +559,24 @@ export const DashboardView = ({
                 Nhiệt: <strong className="text-[#0B1C30]">{avgTemp ? `${avgTemp}°C` : '--'}</strong> • pH:{' '}
                 <strong className="text-[#0B1C30]">{avgPh ?? '--'}</strong>
               </span>
-              <span className="text-[#006E2D] font-bold">
-                {avgDo ? (parseFloat(avgDo) >= 4.0 ? 'Đạt chuẩn' : 'Cần sục khí') : 'Chưa có số đo'}
+              <span
+                className={`font-bold ${
+                  avgDo === null
+                    ? 'text-slate-400'
+                    : parseFloat(avgDo) >= 4.0
+                      ? 'text-[#006E2D]'
+                      : parseFloat(avgDo) >= 3.5
+                        ? 'text-[#B45309]'
+                        : 'text-[#BA1A1A]'
+                }`}
+              >
+                {avgDo !== null
+                  ? parseFloat(avgDo) >= 4.0
+                    ? 'Đạt chuẩn'
+                    : parseFloat(avgDo) >= 3.5
+                      ? 'Cảnh báo DO'
+                      : 'Nguy cấp'
+                  : 'Chưa có số đo'}
               </span>
             </div>
           </div>
@@ -491,7 +587,7 @@ export const DashboardView = ({
           <div className="flex items-start justify-between">
             <div>
               <p className="text-[11px] font-bold tracking-wide text-slate-500">
-                Thiết bị máy cho ăn
+                {isSinglePondScope ? `Máy cho ăn (${featuredPond.code})` : 'Thiết bị máy cho ăn'}
               </p>
               <div className="mt-2 flex items-baseline gap-1.5">
                 <span className="text-3xl font-extrabold text-[#006E2D] font-mono-num">
@@ -506,22 +602,49 @@ export const DashboardView = ({
               <Cpu className="w-5 h-5" />
             </div>
           </div>
-          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="px-2 py-0.5 rounded-md bg-[#E8F5E9] text-[#006E2D] font-bold">
-              {onlineFeeders} Sẵn sàng
-            </span>
-            {feedingPondsCount > 0 ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFF7ED] text-[#EA580C] font-bold border border-[#FDBA74]">
-                <span className="relative flex h-1.5 w-1.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#EA580C] opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#EA580C]"></span>
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs gap-2">
+            {isSinglePondScope ? (
+              featuredPond.feederDevice ? (
+                <>
+                  <span
+                    className={`px-2 py-0.5 rounded-md font-bold truncate ${
+                      featuredPond.feederDevice.status === 'online'
+                        ? 'bg-[#E8F5E9] text-[#006E2D]'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {featuredPond.feederDevice.deviceUid || 'Đã gán máy'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-[#EFF4FF] text-[#006398] font-bold shrink-0">
+                    {featuredPond.isFeeding
+                      ? 'Đang xả cám'
+                      : `Phễu: ${formatHopperLabel(featuredPond)}`}
+                  </span>
+                </>
+              ) : (
+                <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 font-bold">
+                  Ao chưa gán máy cho ăn
                 </span>
-                {feedingPondsCount} ao đang ăn
-              </span>
+              )
             ) : (
-              <span className="px-2 py-0.5 rounded-md bg-[#EFF4FF] text-[#006398] font-bold">
-                {ponds.length - totalFeeders} Ao chưa gán máy
-              </span>
+              <>
+                <span className="px-2 py-0.5 rounded-md bg-[#E8F5E9] text-[#006E2D] font-bold">
+                  {onlineFeeders} Sẵn sàng
+                </span>
+                {feedingPondsCount > 0 ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFF7ED] text-[#EA580C] font-bold border border-[#FDBA74]">
+                    <span className="relative flex h-1.5 w-1.5">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#EA580C] opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#EA580C]"></span>
+                    </span>
+                    {feedingPondsCount} ao đang ăn
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-md bg-[#EFF4FF] text-[#006398] font-bold">
+                    {ponds.length - totalFeeders} Ao chưa gán máy
+                  </span>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -531,7 +654,7 @@ export const DashboardView = ({
           <div className="flex items-start justify-between">
             <div>
               <p className="text-[11px] font-bold tracking-wide text-slate-500">
-                Cảnh báo môi trường & thiết bị
+                {isSinglePondScope ? `Cảnh báo mở (${featuredPond.code})` : 'Cảnh báo môi trường & thiết bị'}
               </p>
               <div className="mt-2 flex items-baseline gap-1.5">
                 <span className="text-3xl font-extrabold text-[#B45309] font-mono-num">
@@ -540,14 +663,24 @@ export const DashboardView = ({
                 <span className="text-xs font-semibold text-slate-500">sự cố cần chú ý</span>
               </div>
             </div>
-            <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#FEF3C7] text-[#B45309]">
-              {liveAlerts.length > 0 ? 'Có cảnh báo mở' : 'Bình thường'}
+            <span
+              className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
+                liveAlerts.length + warningPonds.length > 0
+                  ? 'bg-[#FEF3C7] text-[#B45309]'
+                  : 'bg-[#E8F5E9] text-[#006E2D]'
+              }`}
+            >
+              {liveAlerts.length + warningPonds.length > 0 ? 'Có cảnh báo mở' : 'Ổn định'}
             </span>
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
             <span className="text-slate-600 font-medium truncate mr-2">
               {liveAlerts[0]?.message ||
-                (warningPonds[0] ? `${warningPonds[0].code}: Cần kiểm tra phễu/DO` : 'Tất cả các ao ổn định')}
+                (warningPonds[0]
+                  ? `${warningPonds[0].code}: Cần kiểm tra phễu/DO`
+                  : isSinglePondScope
+                    ? `${featuredPond.code} đang hoạt động ổn định`
+                    : 'Tất cả các ao ổn định')}
             </span>
             <button
               onClick={() => onNavigateTab('logs')}

@@ -1042,6 +1042,7 @@ const SCADAAppContent = () => {
                   selectedFarmId={selectedFarmId}
                   ponds={filteredPonds}
                   activePond={activePond}
+                  onSelectPond={(id) => setSelectedPondId(id)}
                   logs={filteredLogs}
                   isLoading={isLoadingData}
                   alertRefreshKey={alertRefreshKey}
@@ -1062,6 +1063,7 @@ const SCADAAppContent = () => {
                   selectedFarmId={selectedFarmId}
                   ponds={filteredPonds}
                   activePond={activePond}
+                  onSelectPond={(id) => setSelectedPondId(id)}
                   logs={filteredLogs}
                   isLoading={isLoadingData}
                   alertRefreshKey={alertRefreshKey}
@@ -1187,6 +1189,7 @@ const SCADAAppContent = () => {
                   selectedFarmId={selectedFarmId}
                   ponds={filteredPonds}
                   activePond={activePond}
+                  onSelectPond={(id) => setSelectedPondId(id)}
                   logs={filteredLogs}
                   isLoading={isLoadingData}
                   alertRefreshKey={alertRefreshKey}

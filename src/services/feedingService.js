@@ -22,6 +22,14 @@ export const feedingService = {
   },
 
   /**
+   * Lấy tổng hợp cho ăn trong ngày hôm nay (lượng cám đã rải, số cữ đã rải, định mức)
+   * @param {string} pondId
+   */
+  getTodaySummary: async (pondId) => {
+    return await apiClient.get(`/ponds/${pondId}/feeding-summary/today`);
+  },
+
+  /**
    * Tạo lịch cho ăn tự động mới
    * @param {string} pondId
    * @param {Object} data - { name, timeOfDay, feedAmountKg, spreadRateKgPerMinute, daysOfWeek, isEnabled }

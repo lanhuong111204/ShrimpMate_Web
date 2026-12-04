@@ -19,6 +19,7 @@ import { deviceService } from '../services/deviceService';
 import { getErrorMessage } from '../services/apiClient';
 import { SafetyBlockedModal } from './feeder/SafetyBlockedModal';
 import { SystemClock } from './common/SystemClock';
+import { getDispensedAmountKg, isDispensedFeedingRecord } from '../utils/feedingMetrics';
 
 const FEEDING_STATUS_CONFIG = {
   completed: {
@@ -442,9 +443,14 @@ export const FeederControlView = ({
               </p>
             </div>
             <div className="p-3 rounded-xl bg-[#FFF8F5] border border-[#FFDBCA]">
-              <p className="text-[10px] font-bold text-[#9D4300]">Tổng số cữ đã ăn</p>
+              <p className="text-[10px] font-bold text-[#9D4300]">Cữ đã rải hôm nay</p>
               <p className="text-base font-extrabold text-[#EA580C] font-mono-num mt-0.5">
-                {selectedPond.records?.length || 0} <span className="text-xs font-normal">lần</span>
+                {selectedPond.dispensedSessionsToday ?? 0}{' '}
+                <span className="text-xs font-normal">
+                  {selectedPond.enabledSchedulesTodayCount > 0
+                    ? `/ ${selectedPond.enabledSchedulesTodayCount} cữ`
+                    : 'lần'}
+                </span>
               </p>
             </div>
           </div>
@@ -612,35 +618,47 @@ export const FeederControlView = ({
           </div>
         ) : (
           <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-            {selectedPond.records.slice(0, 10).map((rec) => {
-              const statusMeta = getFeedingStatusMeta(rec.status);
-              return (
-                <div
-                  key={rec.id}
-                  className="p-3 rounded-xl bg-[#F8F9FF] border border-slate-200 flex items-center justify-between gap-2 text-xs"
-                >
-                  <div>
-                    <div className="font-bold text-[#0B1C30]">
-                      Lượng cám: {Number(rec.actualAmountKg ?? rec.requestedAmountKg).toFixed(1)} kg • Nguồn:{' '}
-                      <span className="font-semibold text-[#006398]">
-                        {rec.source === 'schedule' ? 'Lịch tự động' : rec.source === 'ai' ? 'Đề xuất AI' : 'Thủ công'}
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 font-mono-num mt-0.5">
-                      Thời gian:{' '}
-                      {rec.startedAt || rec.createdAt
-                        ? new Date(rec.startedAt || rec.createdAt).toLocaleString('vi-VN')
-                        : '--'}
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${statusMeta.className}`}
+            {[...selectedPond.records]
+              .sort(
+                (a, b) =>
+                  new Date(b.startedAt || b.createdAt || 0).getTime() -
+                  new Date(a.startedAt || a.createdAt || 0).getTime()
+              )
+              .slice(0, 10)
+              .map((rec) => {
+                const statusMeta = getFeedingStatusMeta(rec.status);
+                const displayAmountKg = isDispensedFeedingRecord(rec)
+                  ? getDispensedAmountKg(rec)
+                  : rec.status === 'running' || rec.status === 'in_progress'
+                    ? Number(rec.actualAmountKg ?? 0)
+                    : Number(rec.requestedAmountKg ?? 0);
+                return (
+                  <div
+                    key={rec.id}
+                    className="p-3 rounded-xl bg-[#F8F9FF] border border-slate-200 flex items-center justify-between gap-2 text-xs"
                   >
-                    {statusMeta.label}
-                  </span>
-                </div>
-              );
-            })}
+                    <div>
+                      <div className="font-bold text-[#0B1C30]">
+                        Lượng cám: {displayAmountKg.toFixed(1)} kg • Nguồn:{' '}
+                        <span className="font-semibold text-[#006398]">
+                          {rec.source === 'schedule' ? 'Lịch tự động' : rec.source === 'ai' ? 'Đề xuất AI' : 'Thủ công'}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono-num mt-0.5">
+                        Thời gian:{' '}
+                        {rec.startedAt || rec.createdAt
+                          ? new Date(rec.startedAt || rec.createdAt).toLocaleString('vi-VN')
+                          : '--'}
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap shrink-0 ${statusMeta.className}`}
+                    >
+                      {statusMeta.label}
+                    </span>
+                  </div>
+                );
+              })}
           </div>
         )}
       </div>

@@ -171,7 +171,7 @@ export const Header = ({
   const displayName = user?.fullName || user?.email || 'Người vận hành';
   const initialChar = displayName.charAt(0).toUpperCase();
 
-  const activePondCount = ponds.filter((p) => p.status === 'active').length;
+  const activePondCount = ponds.filter((p) => (p.dbStatus || p.status) === 'active').length;
 
   return (
     <header className="sticky top-0 z-40 h-16 bg-white text-[#0B1C30] border-b border-slate-200 px-3 sm:px-5 flex items-center justify-between gap-2.5 select-none shadow-2xs">

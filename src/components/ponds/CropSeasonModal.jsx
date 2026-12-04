@@ -13,6 +13,7 @@ import { cropSeasonService } from '../../services/cropSeasonService';
 import { getErrorMessage } from '../../services/apiClient';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { useConfirm } from '../../hooks/useConfirm';
+import { getLocalDateKey } from '../../utils/feedingMetrics';
 
 export const CropSeasonModal = ({ isOpen, onClose, pond, onSuccess }) => {
   const { confirm, confirmProps } = useConfirm();
@@ -56,8 +57,8 @@ export const CropSeasonModal = ({ isOpen, onClose, pond, onSuccess }) => {
           setStatistics(null);
         }
       } else {
-        // Điền ngày hôm nay làm mặc định
-        const today = new Date().toISOString().split('T')[0];
+        // Điền ngày hôm nay theo giờ địa phương làm mặc định
+        const today = getLocalDateKey(new Date());
         setStockingDate(today);
         setName(`Vụ tôm ${pond.code} - ${new Date().getFullYear()}`);
       }
@@ -229,7 +230,7 @@ export const CropSeasonModal = ({ isOpen, onClose, pond, onSuccess }) => {
                   <div className="bg-neutral-800/80 p-3 rounded-xl border border-neutral-700">
                     <span className="text-[10px] text-neutral-400 uppercase">Tổng Thức Ăn</span>
                     <div className="text-xl font-bold text-emerald-400 mt-0.5">
-                      {statistics?.totalFeedConsumedKg ? statistics.totalFeedConsumedKg.toLocaleString('vi-VN') : '--'}{' '}
+                      {statistics?.totalFeedConsumedKg != null ? statistics.totalFeedConsumedKg.toLocaleString('vi-VN') : '--'}{' '}
                       <span className="text-xs text-neutral-400">kg</span>
                     </div>
                   </div>
@@ -237,7 +238,7 @@ export const CropSeasonModal = ({ isOpen, onClose, pond, onSuccess }) => {
                   <div className="bg-neutral-800/80 p-3 rounded-xl border border-neutral-700">
                     <span className="text-[10px] text-neutral-400 uppercase">Sinh Khối Ước Tính</span>
                     <div className="text-xl font-bold text-blue-400 mt-0.5">
-                      {statistics?.estimatedCurrentBiomassKg ? statistics.estimatedCurrentBiomassKg.toLocaleString('vi-VN') : '--'}{' '}
+                      {statistics?.estimatedCurrentBiomassKg != null ? statistics.estimatedCurrentBiomassKg.toLocaleString('vi-VN') : '--'}{' '}
                       <span className="text-xs text-neutral-400">kg</span>
                     </div>
                   </div>
@@ -245,13 +246,13 @@ export const CropSeasonModal = ({ isOpen, onClose, pond, onSuccess }) => {
                   <div className="bg-neutral-800/80 p-3 rounded-xl border border-neutral-700">
                     <span className="text-[10px] text-neutral-400 uppercase">Hệ Số FCR</span>
                     <div className="text-xl font-bold text-amber-400 mt-0.5">
-                      {statistics?.fcr ? statistics.fcr.toFixed(2) : '--'}
+                      {statistics?.fcr != null ? statistics.fcr.toFixed(2) : '--'}
                     </div>
                   </div>
                 </div>
 
                 {/* Đánh giá FCR */}
-                {statistics?.fcr && (
+                {statistics?.fcr != null && (
                   <div className="mt-3 flex items-center justify-between text-xs font-mono-num">
                     <span className="text-neutral-400">Xếp hạng hiệu quả sử dụng thức ăn:</span>
                     <span className={`px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${fcrInfo.color}`}>

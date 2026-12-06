@@ -23,7 +23,7 @@ import { useConfirm } from '../hooks/useConfirm';
 import { AiRecommendationCard } from './ai/AiRecommendationCard';
 import { SafetyBlockedModal } from './feeder/SafetyBlockedModal';
 import { formatRuleCondition } from '../utils/safetyRuleFormatters';
-import { getTodaySprayedKg } from '../utils/feedingSummary';
+import { summarizeTodayFeeding } from '../utils/feedingMetrics';
 
 export const ScheduleView = ({
   ponds = [],
@@ -133,6 +133,23 @@ export const ScheduleView = ({
     return () => clearTimeout(timer);
   }, [loadPondScheduleData]);
 
+  // Đồng bộ schedules/records khi App.jsx cập nhật qua WebSocket hoặc polling 20s
+  useEffect(() => {
+    if (!selectedPond?.id) return undefined;
+    const timer = setTimeout(() => {
+      if (Array.isArray(selectedPond.schedules)) {
+        const sorted = [...selectedPond.schedules].sort((a, b) =>
+          String(a.timeOfDay || '').localeCompare(String(b.timeOfDay || '')),
+        );
+        setSchedules(sorted);
+      }
+      if (Array.isArray(selectedPond.records)) {
+        setRecords(selectedPond.records);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [selectedPond?.id, selectedPond?.schedules, selectedPond?.records]);
+
   // Empty state khi chưa có ao nuôi
   if (!ponds || ponds.length === 0 || !selectedPond) {
     return (
@@ -150,13 +167,13 @@ export const ScheduleView = ({
     );
   }
 
-  // Tính toán tổng định mức thực tế từ DB (lọc lượng đã rải trong ngày hôm nay theo giờ địa phương)
-  const totalKg = schedules.reduce(
-    (sum, item) => (item.isEnabled ? sum + Number(item.feedAmountKg || 0) : sum),
-    0,
-  );
-  const sprayedKg = getTodaySprayedKg(records);
-  const remainingKg = Math.max(0, totalKg - sprayedKg);
+  // Tính toán tổng định mức thực tế hôm nay từ quy tắc chuẩn (đồng bộ BE/Web/Mobile)
+  const todaySummary = summarizeTodayFeeding(schedules, records);
+  const totalKg = todaySummary.targetTodayKg;
+  const sprayedKg = todaySummary.totalFedTodayKg;
+  const remainingKg = todaySummary.remainingTargetTodayKg;
+  const dispensedSessionsToday = todaySummary.dispensedSessionsToday;
+  const enabledSchedulesTodayCount = todaySummary.enabledSchedulesTodayCount;
 
   const openBlockedModal = (reasons = []) => {
     setSafetyEvaluation({
@@ -481,7 +498,7 @@ export const ScheduleView = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="rounded-xl border border-slate-200 border-l-4 border-l-[#EA580C] bg-[#F8F9FF] p-4">
             <div className="text-xs font-bold uppercase text-slate-500">
-              Tổng định mức kế hoạch ({schedules.filter((s) => s.isEnabled).length} cữ đang bật)
+              Tổng định mức hôm nay ({enabledSchedulesTodayCount} cữ hôm nay)
             </div>
             <div className="flex items-baseline gap-1.5 mt-2">
               <span className="text-2xl font-extrabold text-[#0B1C30] font-mono-num">
@@ -508,9 +525,9 @@ export const ScheduleView = ({
               </span>
             </div>
             <div className="mt-3 text-xs flex items-center justify-between border-t border-slate-200/60 pt-2">
-              <span className="text-slate-500">Số lần cho ăn đã ghi nhận:</span>
+              <span className="text-slate-500">Cữ đã rải hôm nay:</span>
               <span className="font-bold text-[#006E2D] bg-[#E8F5E9] px-2 py-0.5 rounded-full text-[11px] font-mono-num">
-                {records.length} lượt
+                {dispensedSessionsToday} lượt
               </span>
             </div>
           </div>

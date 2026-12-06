@@ -24,6 +24,7 @@ import {
   formatLogTimestamp,
 } from '../utils/alertHelpers';
 import { evaluateWaterMetric } from '../utils/waterQualityThresholds';
+import { getLocalDateKey, isScheduledForDay } from '../utils/feedingMetrics';
 import { WaterQualityGaugeGrid } from './common/WaterQualityGaugeGrid';
 
 const buildPondWaterMetrics = (pond) => [
@@ -139,6 +140,7 @@ export const DashboardView = ({
 
   // Cảnh báo thời gian thực từ Backend (lọc đúng theo ao đang chọn hoặc trang trại)
   const [liveAlerts, setLiveAlerts] = useState([]);
+  const [alertSummary, setAlertSummary] = useState({ open: 0, total: 0 });
   const [alertError, setAlertError] = useState('');
 
   const scopedPondIdsKey = scopedPonds.map((p) => p.id).join(',');
@@ -149,31 +151,44 @@ export const DashboardView = ({
 
       if (pondIdList.length === 0) {
         setLiveAlerts([]);
+        setAlertSummary({ open: 0, total: 0 });
         setAlertError('');
         return;
       }
 
       if (isSinglePondScope || pondIdList.length === 1) {
         const scopedPondId = pondIdList[0];
-        const alertsRes = await alertService.getAlerts({
-          status: 'open',
-          pondId: scopedPondId,
-          limit: 20,
-        });
+        const [alertsRes, summaryRes] = await Promise.all([
+          alertService.getAlerts({
+            status: 'open',
+            pondId: scopedPondId,
+            limit: 20,
+          }),
+          alertService.getSummary(scopedPondId).catch(() => null),
+        ]);
         const rawList = Array.isArray(alertsRes) ? alertsRes : alertsRes?.data || [];
         setLiveAlerts(rawList);
+        setAlertSummary({
+          open: Number(summaryRes?.open ?? alertsRes?.total ?? rawList.length),
+          total: Number(summaryRes?.total ?? alertsRes?.total ?? rawList.length),
+        });
         setAlertError('');
         return;
       }
 
-      const perPondRes = await Promise.all(
-        pondIdList.map((pId) =>
-          alertService.getAlerts({ status: 'open', pondId: pId, limit: 20 }).catch(() => [])
-        )
-      );
+      const [perPondAlertsRes, perPondSummaryRes] = await Promise.all([
+        Promise.all(
+          pondIdList.map((pId) =>
+            alertService.getAlerts({ status: 'open', pondId: pId, limit: 20 }).catch(() => [])
+          )
+        ),
+        Promise.all(
+          pondIdList.map((pId) => alertService.getSummary(pId).catch(() => null))
+        ),
+      ]);
       const seen = new Set();
       const merged = [];
-      perPondRes.forEach((res) => {
+      perPondAlertsRes.forEach((res) => {
         const list = Array.isArray(res) ? res : res?.data || [];
         list.forEach((item) => {
           if (!seen.has(item.id)) {
@@ -187,7 +202,15 @@ export const DashboardView = ({
           new Date(b.triggeredAt || b.createdAt || 0).getTime() -
           new Date(a.triggeredAt || a.createdAt || 0).getTime()
       );
+      const hasAnySummary = perPondSummaryRes.some((s) => s !== null);
+      const summedOpen = hasAnySummary
+        ? perPondSummaryRes.reduce((sum, s) => sum + Number(s?.open ?? 0), 0)
+        : merged.length;
+      const summedTotal = hasAnySummary
+        ? perPondSummaryRes.reduce((sum, s) => sum + Number(s?.total ?? 0), 0)
+        : merged.length;
       setLiveAlerts(merged);
+      setAlertSummary({ open: summedOpen, total: summedTotal });
       setAlertError('');
     } catch (err) {
       setAlertError(getErrorMessage(err, 'Không thể tải danh sách cảnh báo từ máy chủ.'));
@@ -237,20 +260,31 @@ export const DashboardView = ({
   };
 
   // Tính toán các chỉ số thực tế theo phạm vi đang chọn (từng ao cụ thể hoặc tổng hợp tất cả ao)
-  const totalSprayedToday = parseFloat(
-    scopedPonds.reduce((sum, p) => sum + Number(p.sprayedKg || 0), 0).toFixed(1)
+  const totalSprayedToday = Number(
+    scopedPonds.reduce((sum, p) => sum + Number(p.sprayedKg || 0), 0).toFixed(2)
   );
-  const targetSprayedToday = parseFloat(
-    scopedPonds.reduce((sum, p) => sum + Number(p.targetKg || 0), 0).toFixed(1)
+  const targetSprayedToday = Number(
+    scopedPonds.reduce((sum, p) => sum + Number(p.targetKg || 0), 0).toFixed(2)
   );
   const feedProgressPct =
     targetSprayedToday > 0
       ? Math.min(100, Math.round((totalSprayedToday / targetSprayedToday) * 100))
       : 0;
-  const enabledScheduleCount = scopedPonds.reduce(
-    (sum, p) => sum + (Array.isArray(p.schedules) ? p.schedules.filter((s) => s.isEnabled !== false).length : 0),
+  const dispensedSessionsToday = scopedPonds.reduce(
+    (sum, p) => sum + Number(p.dispensedSessionsToday || 0),
     0
   );
+  const todayDayOfWeek = new Date().getDay();
+  const enabledScheduleCount = scopedPonds.reduce(
+    (sum, p) =>
+      sum +
+      (p.enabledSchedulesTodayCount ??
+        (Array.isArray(p.schedules)
+          ? p.schedules.filter((s) => isScheduledForDay(s, todayDayOfWeek)).length
+          : 0)),
+    0
+  );
+  const openAlertCount = Number(alertSummary?.open ?? liveAlerts.length);
 
   const pondsWithDo = scopedPonds.filter((p) => p.do !== null && p.do !== undefined);
   const pondsWithTemp = scopedPonds.filter((p) => p.temp !== null && p.temp !== undefined);
@@ -293,7 +327,7 @@ export const DashboardView = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `shrimpmate_nhat_ky_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('download', `shrimpmate_nhat_ky_${getLocalDateKey(new Date())}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -447,10 +481,10 @@ export const DashboardView = ({
               </p>
               <div className="mt-2 flex items-baseline gap-1.5">
                 <span className="text-3xl font-extrabold text-[#0B1C30] font-mono-num">
-                  {totalSprayedToday}
+                  {totalSprayedToday.toFixed(1)}
                 </span>
                 <span className="text-xs font-semibold text-slate-400 font-mono-num">
-                  / {targetSprayedToday} kg
+                  / {targetSprayedToday.toFixed(1)} kg
                 </span>
               </div>
             </div>
@@ -482,8 +516,10 @@ export const DashboardView = ({
                   ? `Tổng hợp từ ${ponds.length} ao`
                   : 'Chưa có ao nuôi'}
             </span>
-            <span className="text-slate-500 font-medium shrink-0">
-              {enabledScheduleCount > 0 ? `${enabledScheduleCount} cữ tự động` : 'Chưa có lịch ăn'}
+            <span className="text-slate-500 font-medium shrink-0 font-mono-num">
+              {enabledScheduleCount > 0
+                ? `${dispensedSessionsToday}/${enabledScheduleCount} cữ đã rải`
+                : `${dispensedSessionsToday} cữ đã rải`}
             </span>
           </div>
         </div>
@@ -617,19 +653,19 @@ export const DashboardView = ({
               </p>
               <div className="mt-2 flex items-baseline gap-1.5">
                 <span className="text-3xl font-extrabold text-[#B45309] font-mono-num">
-                  {liveAlerts.length + warningPonds.length}
+                  {openAlertCount}
                 </span>
                 <span className="text-xs font-semibold text-slate-500">sự cố cần chú ý</span>
               </div>
             </div>
             <span
               className={`text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                liveAlerts.length + warningPonds.length > 0
+                openAlertCount > 0
                   ? 'bg-[#FEF3C7] text-[#B45309]'
                   : 'bg-[#E8F5E9] text-[#006E2D]'
               }`}
             >
-              {liveAlerts.length + warningPonds.length > 0 ? 'Có cảnh báo mở' : 'Ổn định'}
+              {openAlertCount > 0 ? 'Có cảnh báo mở' : 'Ổn định'}
             </span>
           </div>
           <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">

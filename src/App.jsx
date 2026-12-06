@@ -33,7 +33,11 @@ import { socketService } from './services/socketService';
 import { getErrorMessage } from './services/apiClient';
 import { formatLogTimestamp, mapAlertToLogItem } from './utils/alertHelpers';
 import { playCriticalAlertBeep } from './utils/alertSound';
-import { getTodaySprayedKg } from './utils/feedingSummary';
+import {
+  getLocalDateKey,
+  getNextUpcomingSchedule,
+  summarizeTodayFeeding,
+} from './utils/feedingMetrics';
 
 const rememberSeenKey = (setRef, key) => {
   if (!key) return;
@@ -45,8 +49,10 @@ const rememberSeenKey = (setRef, key) => {
   }
 };
 
-const summarizeFeedingRecords = (records = []) => {
-  const sprayedKg = getTodaySprayedKg(records);
+const summarizeFeedingRecords = (records = [], schedules = [], beSummary = null) => {
+  const computed = summarizeTodayFeeding(schedules, records);
+  const summary =
+    beSummary && typeof beSummary.totalFedTodayKg === 'number' ? beSummary : computed;
 
   const sorted = [...records].sort(
     (a, b) =>
@@ -60,7 +66,11 @@ const summarizeFeedingRecords = (records = []) => {
   );
 
   return {
-    sprayedKg,
+    sprayedKg: summary.totalFedTodayKg,
+    targetKg: summary.targetTodayKg,
+    dispensedSessionsToday: summary.dispensedSessionsToday,
+    runningSessionsToday: summary.runningSessionsToday,
+    enabledSchedulesTodayCount: summary.enabledSchedulesTodayCount,
     isFeeding,
     activeFeedingRecord: isFeeding ? latestRecord : null,
   };
@@ -162,7 +172,7 @@ const SCADAAppContent = () => {
 
     try {
       const canReadDevices = true;
-      const canReadSafetyRules = role === 'admin' || role === 'farmer';
+      const canReadSafetyRules = role === 'admin' || role === 'manager' || role === 'farmer';
 
       const [farmsRes, devicesRes, rulesRes, alertsRes] = await Promise.allSettled([
         farmService.getFarms(1, 50),
@@ -238,17 +248,19 @@ const SCADAAppContent = () => {
       // Lấy dữ liệu vận hành thực tế (Telemetry, Vụ nuôi, Lịch ăn, Nhật ký cho ăn) cho từng ao
       const enrichedPonds = await Promise.all(
         rawPonds.map(async (pond) => {
-          const [teleRes, seasonsRes, schedulesRes, recordsRes] = await Promise.allSettled([
+          const [teleRes, seasonsRes, schedulesRes, recordsRes, summaryRes] = await Promise.allSettled([
             telemetryService.getLatestTelemetry(pond.id),
             cropSeasonService.getSeasonsByPond(pond.id),
             feedingService.getSchedules(pond.id),
             feedingService.getRecords(pond.id),
+            feedingService.getTodaySummary(pond.id),
           ]);
 
           const telemetry = teleRes.status === 'fulfilled' ? teleRes.value : null;
           const seasonsVal = seasonsRes.status === 'fulfilled' ? seasonsRes.value : [];
           const schedulesVal = schedulesRes.status === 'fulfilled' ? schedulesRes.value : [];
           const recordsVal = recordsRes.status === 'fulfilled' ? recordsRes.value : [];
+          const beSummary = summaryRes.status === 'fulfilled' ? summaryRes.value : null;
 
           const hasTelemetry = Boolean(telemetry && telemetry.id);
           const seasons = Array.isArray(seasonsVal) ? seasonsVal : (seasonsVal?.data || []);
@@ -259,15 +271,19 @@ const SCADAAppContent = () => {
 
           const pondDevices = deviceList.filter((d) => d.pondId === pond.id);
           const feederDevice = pondDevices.find((d) => d.type === 'feeder') || null;
-          const sensorDevice = pondDevices.find((d) => d.type === 'sensor_node') || null;
+          const sensorDevice =
+            pondDevices.find((d) => d.type === 'sensor_node' || d.type === 'sensor_station') || null;
 
-          const enabledSchedules = schedules.filter((s) => s.isEnabled !== false);
-          const targetKg = parseFloat(
-            enabledSchedules.reduce((sum, s) => sum + Number(s.feedAmountKg || 0), 0).toFixed(1)
-          );
-
-          // Tính tổng lượng cám đã rải trong ngày hôm nay & trạng thái đang cho ăn
-          const { sprayedKg, isFeeding, activeFeedingRecord } = summarizeFeedingRecords(records);
+          // Tính tổng lượng cám đã rải, số cữ đã rải & định mức ngày hôm nay theo quy tắc chuẩn
+          const {
+            sprayedKg,
+            targetKg,
+            dispensedSessionsToday,
+            runningSessionsToday,
+            enabledSchedulesTodayCount,
+            isFeeding,
+            activeFeedingRecord,
+          } = summarizeFeedingRecords(records, schedules, beSummary);
 
           const hopperKg =
             feederDevice?.metadata?.hopperKg !== undefined
@@ -278,7 +294,7 @@ const SCADAAppContent = () => {
               ? Number(feederDevice.metadata.maxHopperKg)
               : 70;
 
-          const nextSchedule = enabledSchedules[0] || null;
+          const nextSchedule = getNextUpcomingSchedule(schedules);
           const currentMeal = nextSchedule
             ? `${nextSchedule.name} (${String(nextSchedule.timeOfDay).slice(0, 5)})`
             : 'Chưa thiết lập lịch';
@@ -322,6 +338,9 @@ const SCADAAppContent = () => {
             currentMeal,
             sprayedKg,
             targetKg,
+            dispensedSessionsToday,
+            runningSessionsToday,
+            enabledSchedulesTodayCount,
             hopperKg,
             maxHopperKg,
             schedules,
@@ -481,7 +500,12 @@ const SCADAAppContent = () => {
       }
 
       if (payload.pondId && payload.pondId !== 'all') {
-        if (payload.status === 'completed' || payload.status === 'stopped') {
+        if (
+          payload.status === 'completed' ||
+          payload.status === 'stopped' ||
+          payload.status === 'failed' ||
+          payload.status === 'blocked_by_safety'
+        ) {
           setLiveFeedingProgress((prev) => {
             if (!prev[payload.pondId]) return prev;
             const copy = { ...prev };
@@ -507,11 +531,12 @@ const SCADAAppContent = () => {
         }
       }
 
+      const recordId = payload.recordId || payload.id;
       const hasDeviceFields = Boolean(
         nextDeviceStatus || nextMode || payload.hopperKg !== undefined
       );
 
-      if (!hasDeviceFields && !payload.recordId) {
+      if (!hasDeviceFields && !recordId) {
         return;
       }
 
@@ -552,8 +577,13 @@ const SCADAAppContent = () => {
             const updatedFeeder = mergeFeeder(pond.feederDevice);
             const nextHopper =
               payload.hopperKg !== undefined ? Number(payload.hopperKg) : pond.hopperKg;
+            const nextStatus =
+              nextHopper !== null && nextHopper !== undefined && nextHopper < 5
+                ? 'empty_hopper'
+                : (pond.dbStatus || 'active');
             nextPond = {
               ...nextPond,
+              status: nextStatus,
               feederDevice: updatedFeeder,
               hopperKg: nextHopper,
               devices: (pond.devices || []).map((d) =>
@@ -562,9 +592,9 @@ const SCADAAppContent = () => {
             };
           }
 
-          if (payload.recordId) {
+          if (recordId) {
             const existingRecords = nextPond.records || [];
-            const hasRecord = existingRecords.some((r) => r.id === payload.recordId);
+            const hasRecord = existingRecords.some((r) => r.id === recordId);
             const recordPatch = {
               ...(payload.status && !DEVICE_STATUSES.has(payload.status)
                 ? { status: payload.status }
@@ -585,12 +615,12 @@ const SCADAAppContent = () => {
             let nextRecords = existingRecords;
             if (hasRecord) {
               nextRecords = existingRecords.map((r) =>
-                r.id === payload.recordId ? { ...r, ...recordPatch } : r
+                r.id === recordId ? { ...r, ...recordPatch } : r
               );
             } else if (payload.pondId && payload.pondId === pond.id) {
               nextRecords = [
                 {
-                  id: payload.recordId,
+                  id: recordId,
                   pondId: pond.id,
                   scheduleId: payload.scheduleId || null,
                   status: recordPatch.status || 'running',
@@ -599,6 +629,7 @@ const SCADAAppContent = () => {
                   safetyDecision: recordPatch.safetyDecision || null,
                   stoppedReason: recordPatch.stoppedReason ?? null,
                   finishedAt: recordPatch.finishedAt ?? null,
+                  startedAt: payload.emittedAt || new Date().toISOString(),
                   createdAt: payload.emittedAt || new Date().toISOString(),
                 },
                 ...existingRecords,
@@ -607,14 +638,18 @@ const SCADAAppContent = () => {
 
             const {
               sprayedKg: nextSprayedKg,
+              dispensedSessionsToday: nextDispensedSessionsToday,
+              runningSessionsToday: nextRunningSessionsToday,
               isFeeding: nextIsFeeding,
               activeFeedingRecord: nextActiveFeedingRecord,
-            } = summarizeFeedingRecords(nextRecords);
+            } = summarizeFeedingRecords(nextRecords, nextPond.schedules || []);
 
             nextPond = {
               ...nextPond,
               records: nextRecords,
               sprayedKg: nextSprayedKg,
+              dispensedSessionsToday: nextDispensedSessionsToday,
+              runningSessionsToday: nextRunningSessionsToday,
               isFeeding: nextIsFeeding,
               activeFeedingRecord: nextActiveFeedingRecord,
             };
@@ -923,13 +958,20 @@ const SCADAAppContent = () => {
       return;
     }
     try {
-      await feedingService.createRecord(target.id, {
+      const record = await feedingService.createRecord(target.id, {
         deviceId: target.feederDevice.id,
         requestedAmountKg: 0.5,
         source: 'manual',
       });
       await fetchAllRealData(true);
-      showToast(`[${target.code}]: Đã gửi lệnh chạy thử mâm phun (0.5 kg) xuống máy cho ăn.`, 'success');
+      if (record?.safetyDecision === 'blocked' || record?.status === 'stopped') {
+        showToast(
+          `[${target.code}]: Lệnh chạy thử bị chặn an toàn — ${record.safetyReason || record.stoppedReason || 'Môi trường nước chưa đạt chuẩn.'}`,
+          'alert'
+        );
+      } else {
+        showToast(`[${target.code}]: Đã gửi lệnh chạy thử mâm phun (0.5 kg) xuống máy cho ăn.`, 'success');
+      }
     } catch (err) {
       showToast(
         `[${target.code}]: ${getErrorMessage(err, 'Không thể kích hoạt lệnh chạy thử (kiểm tra quy tắc an toàn hoặc thiết bị).')}`,
@@ -1137,7 +1179,7 @@ const SCADAAppContent = () => {
                     const url = URL.createObjectURL(blob);
                     const link = document.createElement('a');
                     link.href = url;
-                    link.setAttribute('download', `shrimpmate_nhat_ky_${new Date().toISOString().slice(0, 10)}.csv`);
+                    link.setAttribute('download', `shrimpmate_nhat_ky_${getLocalDateKey(new Date())}.csv`);
                     document.body.appendChild(link);
                     link.click();
                     document.body.removeChild(link);

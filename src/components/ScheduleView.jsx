@@ -12,7 +12,6 @@ import {
   AlertCircle,
   AlertTriangle,
   Activity,
-  Wand2,
 } from 'lucide-react';
 import { useAuth } from '../contexts/useAuth';
 import { feedingService } from '../services/feedingService';
@@ -234,22 +233,6 @@ export const ScheduleView = ({
     setShowAddForm(true);
     onShowToast?.(
       `Đã điền mức cám AI (${Number(amountKg).toFixed(1)} kg) vào form tạo khung giờ mới.`,
-      'info'
-    );
-  };
-
-  const handleApplyScheduleRecommendation = () => {
-    const rec = scheduleRecommendation?.scheduleRecommendation;
-    if (!rec || !canEdit) return;
-    setNewSchedule((prev) => ({
-      ...prev,
-      feedAmountKg: Number(Number(rec.suggestedAmountPerMealKg || 10).toFixed(1)),
-      spreadRateKgPerMinute: Number(rec.suggestedSpreadRate || 1.5),
-    }));
-    setCreateScheduleError('');
-    setShowAddForm(true);
-    onShowToast?.(
-      `Đã điền khẩu phần khuyến nghị (${Number(rec.suggestedAmountPerMealKg || 0).toFixed(1)} kg/cữ) vào form tạo lịch.`,
       'info'
     );
   };
@@ -531,7 +514,7 @@ export const ScheduleView = ({
 
           <div className="rounded-xl border border-slate-200 border-l-4 border-l-[#006E2D] bg-white p-4">
             <div className="text-xs font-bold uppercase text-slate-500">
-              Đã rải hoàn tất (Ghi nhận thực tế)
+              Đã rải trong ngày (Ghi nhận thực tế)
             </div>
             <div className="flex items-baseline gap-1.5 mt-2">
               <span className="text-2xl font-extrabold text-[#006E2D] font-mono-num">
@@ -639,7 +622,7 @@ export const ScheduleView = ({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-7">
+        <div className="lg:col-span-12">
           <AiRecommendationCard
             recommendation={aiRecommendation}
             onPredict={handlePredictAi}
@@ -649,96 +632,6 @@ export const ScheduleView = ({
           />
         </div>
 
-        <section className="lg:col-span-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs flex flex-col justify-between gap-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <Wand2 className="w-4 h-4 text-[#006398]" />
-                <h3 className="text-sm font-bold text-[#0B1C30]">
-                  Khuyến nghị Lịch ăn Sinh học
-                </h3>
-              </div>
-              {scheduleRecommendation?.hasActiveSeason && (
-                <span className="px-2.5 py-0.5 rounded-full bg-[#EFF4FF] text-[#006398] text-[10px] font-bold font-mono-num">
-                  DOC {scheduleRecommendation.daysOfCulture} ngày
-                </span>
-              )}
-            </div>
-
-            {!scheduleRecommendation ? (
-              <p className="text-xs text-slate-500 py-4 text-center">
-                Đang chờ dữ liệu khuyến nghị sinh học từ máy chủ...
-              </p>
-            ) : !scheduleRecommendation.hasActiveSeason ? (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 leading-relaxed">
-                {scheduleRecommendation.message ||
-                  'Ao chưa có vụ nuôi đang hoạt động (ACTIVE) để tính toán định mức sinh học.'}
-              </div>
-            ) : (
-              <div className="space-y-3 text-xs">
-                <div className="grid grid-cols-2 gap-2.5 font-mono-num">
-                  <div className="p-3 rounded-xl bg-[#F8F9FF] border border-slate-200/80">
-                    <div className="text-[10px] font-sans text-slate-500 font-semibold">
-                      Sinh khối ước tính
-                    </div>
-                    <div className="text-base font-extrabold text-[#0B1C30] mt-0.5">
-                      {Number(scheduleRecommendation.estimatedBiomassKg || 0).toLocaleString('vi-VN')} kg
-                    </div>
-                    <div className="text-[10px] text-slate-500 mt-0.5">
-                      ABW: {scheduleRecommendation.estimatedAverageWeightG} g/con
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-[#FFF8F5] border border-[#FFDBCA]">
-                    <div className="text-[10px] font-sans text-[#9D4300] font-semibold">
-                      Định mức ngày chuẩn
-                    </div>
-                    <div className="text-base font-extrabold text-[#EA580C] mt-0.5">
-                      {scheduleRecommendation.feedLimits?.dailyDemandKg ?? 0} kg/ngày
-                    </div>
-                    <div className="text-[10px] text-slate-500 mt-0.5">
-                      Còn phép: {scheduleRecommendation.feedLimits?.remainingAllowanceTodayKg ?? 0} kg
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-[#EFF4FF]/70 border border-[#D3E4FE] space-y-1.5">
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Khẩu phần gợi ý mỗi cữ:</span>
-                    <strong className="font-mono-num text-[#006398]">
-                      {scheduleRecommendation.scheduleRecommendation?.suggestedAmountPerMealKg ?? 0} kg/cữ
-                    </strong>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Khoảng an toàn mỗi cữ:</span>
-                    <span className="font-mono-num font-semibold text-[#0B1C30]">
-                      {scheduleRecommendation.scheduleRecommendation?.minSafeMealKg ?? 0} –{' '}
-                      {scheduleRecommendation.scheduleRecommendation?.maxSafeMealKg ?? 0} kg
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-slate-600">Số cữ khuyến nghị / ngày:</span>
-                    <span className="font-mono-num font-semibold text-[#0B1C30]">
-                      {scheduleRecommendation.scheduleRecommendation?.suggestedMealCount ?? 4} cữ
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {scheduleRecommendation?.hasActiveSeason && canEdit && (
-            <button
-              type="button"
-              onClick={handleApplyScheduleRecommendation}
-              className="w-full h-10 rounded-xl bg-[#006398] hover:bg-[#004e78] text-white text-xs font-bold flex items-center justify-center gap-2 transition cursor-pointer shadow-xs"
-            >
-              <Wand2 className="w-4 h-4" />
-              <span>
-                Điền gợi ý ({scheduleRecommendation.scheduleRecommendation?.suggestedAmountPerMealKg ?? 0} kg/cữ) vào form
-              </span>
-            </button>
-          )}
-        </section>
       </div>
 
       {/* 2. SCHEDULE CONFIGURATION CARDS */}
@@ -812,6 +705,7 @@ export const ScheduleView = ({
               <input
                 type="time"
                 required
+                step="60"
                 value={newSchedule.timeOfDay}
                 onChange={(e) => setNewSchedule({ ...newSchedule, timeOfDay: e.target.value })}
                 className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-mono-num font-bold"
@@ -821,9 +715,7 @@ export const ScheduleView = ({
               <label className="block text-xs font-bold text-[#0B1C30] mb-1">Khối lượng (kg)</label>
               <input
                 type="number"
-                step="0.5"
-                min="0.5"
-                required
+                step="any"
                 value={newSchedule.feedAmountKg}
                 onChange={(e) => setNewSchedule({ ...newSchedule, feedAmountKg: e.target.value })}
                 className="w-full h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs font-mono-num font-bold"
@@ -833,9 +725,7 @@ export const ScheduleView = ({
               <label className="block text-xs font-bold text-[#0B1C30] mb-1">Tốc độ phun (kg/phút)</label>
               <input
                 type="number"
-                step="0.1"
-                min="0.2"
-                required
+                step="any"
                 value={newSchedule.spreadRateKgPerMinute}
                 onChange={(e) =>
                   setNewSchedule({ ...newSchedule, spreadRateKgPerMinute: e.target.value })

@@ -9,7 +9,6 @@ import {
   AlertOctagon,
   Lightbulb,
   CheckCircle2, 
-  ShieldCheck,
   ArrowUpRight,
   SlidersHorizontal,
   Warehouse,
@@ -382,47 +381,7 @@ export const DashboardView = ({
 
   return (
     <div className="space-y-5">
-      {/* 1. BANNER QUY TẮC AN TOÀN NƯỚC (SAFETY RULE ENGINE) */}
-      <div className="rounded-2xl p-4 bg-[#E8F5E9] border border-[#7CF994] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#006E2D] text-white flex items-center justify-center shrink-0 shadow-xs">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs font-extrabold tracking-wide text-[#006E2D]">
-                Bộ quy tắc an toàn môi trường nước: Đang bảo vệ
-              </span>
-              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white text-[#006E2D] border border-[#7CF994]">
-                {isSinglePondScope
-                  ? `${featuredPond.code} — ${featuredPond.name}`
-                  : ponds.length > 0
-                    ? `${ponds.length} ao được giám sát`
-                    : 'Chưa có ao nuôi'}
-              </span>
-            </div>
-            <p className="text-xs text-[#005320] mt-0.5 font-medium">
-              {avgDo !== null
-                ? isSinglePondScope
-                  ? `Chỉ số thực tế ${featuredPond.code}: DO (${avgDo} mg/L), pH (${avgPh ?? '--'}) và Nhiệt độ (${avgTemp ?? '--'}°C).`
-                  : `Chỉ số trung bình thực tế (${pondsWithDo.length}/${ponds.length} ao có đo): DO (${avgDo} mg/L), pH (${avgPh ?? '--'}) và Nhiệt độ (${avgTemp ?? '--'}°C).`
-                : isSinglePondScope
-                  ? `${featuredPond.code} hiện chưa có dữ liệu đo cảm biến nước từ trạm IoT.`
-                  : 'Hệ thống tự động kiểm tra nồng độ DO, pH, nhiệt độ và khí độc NH₃ trước mỗi lệnh xả thức ăn.'}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            onClick={() => onNavigateTab('schedule')}
-            className="text-xs font-bold px-3 py-1.5 rounded-xl bg-white text-[#006E2D] border border-[#7CF994] hover:bg-[#F0FDF4] transition cursor-pointer"
-          >
-            Xem quy tắc an toàn
-          </button>
-        </div>
-      </div>
-
-      {/* 2. TIÊU ĐỀ TRANG & THAO TÁC */}
+      {/* TIÊU ĐỀ TRANG & THAO TÁC */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-[#0B1C30] tracking-tight font-display">

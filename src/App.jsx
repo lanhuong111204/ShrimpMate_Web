@@ -33,6 +33,7 @@ import { socketService } from './services/socketService';
 import { getErrorMessage } from './services/apiClient';
 import { formatLogTimestamp, mapAlertToLogItem } from './utils/alertHelpers';
 import { playCriticalAlertBeep } from './utils/alertSound';
+import { getTodaySprayedKg } from './utils/feedingSummary';
 
 const rememberSeenKey = (setRef, key) => {
   if (!key) return;
@@ -44,30 +45,8 @@ const rememberSeenKey = (setRef, key) => {
   }
 };
 
-const getLocalDateKey = (dateInput = new Date()) => {
-  const d = dateInput instanceof Date ? dateInput : new Date(dateInput);
-  if (Number.isNaN(d.getTime())) return '';
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
-};
-
 const summarizeFeedingRecords = (records = []) => {
-  const todayKey = getLocalDateKey(new Date());
-  const sprayedKg = parseFloat(
-    records
-      .filter((r) => {
-        const ts = r.startedAt || r.createdAt;
-        return (
-          ts &&
-          getLocalDateKey(ts) === todayKey &&
-          (r.status === 'completed' || r.status === 'running' || r.status === 'in_progress')
-        );
-      })
-      .reduce((sum, r) => sum + Number(r.actualAmountKg ?? r.requestedAmountKg ?? 0), 0)
-      .toFixed(1)
-  );
+  const sprayedKg = getTodaySprayedKg(records);
 
   const sorted = [...records].sort(
     (a, b) =>
